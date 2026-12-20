@@ -5,6 +5,8 @@
 [profile]
 written = "2026-10-22"
 commit = "7c5dac213891c70963c10708fecf9b849c73f5b6"
+# One household runs one collector against its own Kidde account: one writer per series.
+scale = { users = 1, concurrent_writers = 1 }
 crown_jewels = [
     "the owner's Kidde HomeSafe account: KIDDE_COLLECTOR_USERNAME / KIDDE_COLLECTOR_PASSWORD and the persisted session cookie (a live bearer credential for a life-safety account: smoke/CO detectors, home location)",
     "the InfluxDB token (write access to the owner's bucket, often an all-access token on a homelab InfluxDB)",
