@@ -19,11 +19,7 @@ DEV_GRAFANA_ENTRYPOINT = REPO / "ops" / "grafana" / "dev-entrypoint.sh"
 
 def _service(name: str) -> str:
     """One service's block: from its `  <name>:` line to the next top-level key or service."""
-    match = re.search(
-        rf"^  {re.escape(name)}:\n((?:(?:    .*)?\n)+?)(?=^  \S|^\S|\Z)", COMPOSE, re.M
-    )
-    assert match, f"compose.yml has no service {name}"
-    return match.group(1)
+    return _service_in(COMPOSE, name)
 
 
 @pytest.mark.parametrize("name", ["kidde_dev_influxdb", "kidde_dev_grafana"])
@@ -200,6 +196,30 @@ def test_the_dev_grafana_does_not_start_when_its_password_cannot_be_set(
     assert len(calls) == 1
 
 
+def _service_in(compose: str, name: str) -> str:
+    """One service's block in `compose`: from its `  <name>:` line to the next top-level key or
+    service."""
+    match = re.search(
+        rf"^  {re.escape(name)}:\n((?:(?:    .*)?\n)+?)(?=^  \S|^\S|\Z)", compose, re.M
+    )
+    assert match, f"compose has no service {name}"
+    return match.group(1)
+
+
+def _unbounded_logging(compose: str) -> list[str]:
+    """Every service a deploy can start (all but the test-only profile `make test` runs) that
+    does not log through the shared block, read from the file so a new service is judged too."""
+    body = compose.split("\nservices:\n", 1)[1]
+    body = re.split(r"^\S", body, maxsplit=1, flags=re.M)[0]
+    names = re.findall(r"^  ([A-Za-z0-9_.-]+):$", body, re.M)
+    return [
+        name
+        for name in names
+        if 'profiles: ["test"]' not in _service_in(compose, name)
+        and not re.search(r"^    logging: \*logging$", _service_in(compose, name), re.M)
+    ]
+
+
 def test_every_deployed_service_logs_through_the_literal_capped_block() -> None:
     """The driver and its caps are written in compose.yml, never read from an env file the
     repo does not commit: every service a deploy starts logs to json-file, 5 files of 10 MB."""
@@ -209,12 +229,14 @@ def test_every_deployed_service_logs_through_the_literal_capped_block() -> None:
         COMPOSE,
         re.M,
     )
-    for name in (
-        "kidde-collector",
-        "kidde_influxdb",
-        "kidde_grafana",
-        "kidde_dev_influxdb",
-        "kidde_dev_grafana",
-        "kidde_fake",
-    ):
-        assert re.search(r"^    logging: \*logging$", _service(name), re.M), name
+    assert _unbounded_logging(COMPOSE) == []
+
+
+def test_a_new_service_without_the_logging_block_is_caught() -> None:
+    added = COMPOSE.replace(
+        "\nnetworks:\n",
+        '\n  kidde_backup:\n    profiles: ["devhost"]\n    image: alpine:3\n\nnetworks:\n',
+        1,
+    )
+    assert added != COMPOSE
+    assert _unbounded_logging(added) == ["kidde_backup"]
