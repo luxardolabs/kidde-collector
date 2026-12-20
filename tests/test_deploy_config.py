@@ -297,3 +297,15 @@ def test_a_column_0_comment_under_services_does_not_end_the_scan() -> None:
     stripped = COMPOSE.replace("    logging: *logging\n", "")
     hidden = stripped.replace("\nservices:\n", "\nservices:\n# the services\n", 1)
     assert "kidde-collector" in _unbounded_logging(hidden)
+
+
+@pytest.mark.parametrize("influxdb", ["kidde_influxdb", "kidde_dev_influxdb"])
+def test_the_collector_starts_after_its_stacks_influxdb_is_healthy(influxdb: str) -> None:
+    """connect() exits when InfluxDB does not answer, so on a cold start the collector waits for
+    the bundled InfluxDB; `required: false` keeps a stack without one (prod) from waiting."""
+    assert re.search(
+        rf"^    depends_on:\n(?:      .*\n)*?      {influxdb}:\n"
+        r"        condition: service_healthy\n        required: false\n",
+        _service("kidde-collector"),
+        re.M,
+    ), influxdb

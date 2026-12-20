@@ -55,6 +55,16 @@ services:
     restart: unless-stopped
     oom_score_adj: -500
     logging: *logging
+    # The collector exits when its InfluxDB does not answer at startup, so it starts after the
+    # stack's own InfluxDB is healthy. `required: false`: a stack that starts no InfluxDB of its
+    # own (prod, collector-only) writes to yours and waits on nothing.
+    depends_on:
+      kidde_influxdb:
+        condition: service_healthy
+        required: false
+      kidde_dev_influxdb:
+        condition: service_healthy
+        required: false
     healthcheck:
       test: ["CMD", "python3", "-m", "app.health.check"]
       interval: 30s
