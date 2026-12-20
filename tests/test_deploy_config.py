@@ -198,3 +198,23 @@ def test_the_dev_grafana_does_not_start_when_its_password_cannot_be_set(
     assert "REFUSING" in run.stderr
     assert reason in run.stderr
     assert len(calls) == 1
+
+
+def test_every_deployed_service_logs_through_the_literal_capped_block() -> None:
+    """The driver and its caps are written in compose.yml, never read from an env file the
+    repo does not commit: every service a deploy starts logs to json-file, 5 files of 10 MB."""
+    assert re.search(
+        r'^x-logging: &logging\n  driver: json-file\n  options:\n    max-size: "10m"\n'
+        r'    max-file: "5"\n',
+        COMPOSE,
+        re.M,
+    )
+    for name in (
+        "kidde-collector",
+        "kidde_influxdb",
+        "kidde_grafana",
+        "kidde_dev_influxdb",
+        "kidde_dev_grafana",
+        "kidde_fake",
+    ):
+        assert re.search(r"^    logging: \*logging$", _service(name), re.M), name
