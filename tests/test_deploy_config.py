@@ -216,7 +216,9 @@ def _unbounded_logging(compose: str) -> list[str]:
     body = re.split(r"^[A-Za-z]", body, maxsplit=1, flags=re.M)[0]
     # Every service is a bare name (an anchor or a trailing comment may follow); a service line
     # in any other form fails here rather than going unread, and no other file adds services.
-    assert not re.search(r"^include:|^ +extends:", compose, re.M), "services from another file"
+    assert not re.search(r"^include:|^ +extends:", compose, re.M), (
+        "services from another file"
+    )
     names = []
     for line in re.findall(r"^  [^ #\n].*$", body, re.M):
         match = re.fullmatch(r"  ([A-Za-z0-9_.-]+):(?:[ \t]+&\S+)?[ \t]*(?:#.*)?", line)
@@ -227,7 +229,9 @@ def _unbounded_logging(compose: str) -> list[str]:
         name
         for name in names
         if not re.search(
-            r'^    profiles: \["test"\][ \t]*(?:#.*)?$', _service_in(compose, name), re.M
+            r'^    profiles: \["test"\][ \t]*(?:#.*)?$',
+            _service_in(compose, name),
+            re.M,
         )
         and not re.search(r"^    logging: \*logging$", _service_in(compose, name), re.M)
     ]
@@ -258,7 +262,13 @@ _NEW_SERVICE = '  kidde_backup:\n    profiles: ["devhost"]\n    image: alpine:3\
         _NEW_SERVICE
         + '    # unlike kidde_influxdb_test (profiles: ["test"]) this one is deployed\n',
     ],
-    ids=["plain", "column-0-comment", "name-comment", "name-anchor", "test-profile-in-comment"],
+    ids=[
+        "plain",
+        "column-0-comment",
+        "name-comment",
+        "name-anchor",
+        "test-profile-in-comment",
+    ],
 )
 def test_a_new_service_without_the_logging_block_is_caught(text: str) -> None:
     added = COMPOSE.replace("\nnetworks:\n", "\n" + text + "\nnetworks:\n", 1)
