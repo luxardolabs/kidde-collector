@@ -214,8 +214,14 @@ def _unbounded_logging(compose: str) -> list[str]:
     body = compose.split("\nservices:\n", 1)[1]
     # The section ends at the next top-level key; a column-0 comment is still inside it.
     body = re.split(r"^[A-Za-z]", body, maxsplit=1, flags=re.M)[0]
-    # A service's name line may carry an anchor or a trailing comment.
-    names = re.findall(r"^  ([A-Za-z0-9_.-]+):(?:[ \t].*)?$", body, re.M)
+    # Every service is a bare name (an anchor or a trailing comment may follow); a service line
+    # in any other form fails here rather than going unread, and no other file adds services.
+    assert not re.search(r"^include:|^ +extends:", compose, re.M), "services from another file"
+    names = []
+    for line in re.findall(r"^  [^ #\n].*$", body, re.M):
+        match = re.fullmatch(r"  ([A-Za-z0-9_.-]+):(?:[ \t]+&\S+)?[ \t]*(?:#.*)?", line)
+        assert match, f"a service line the logging check cannot read: {line!r}"
+        names.append(match.group(1))
     assert "kidde-collector" in names, f"read no services from compose.yml: {names}"
     return [
         name
@@ -258,6 +264,23 @@ def test_a_new_service_without_the_logging_block_is_caught(text: str) -> None:
     added = COMPOSE.replace("\nnetworks:\n", "\n" + text + "\nnetworks:\n", 1)
     assert added != COMPOSE
     assert _unbounded_logging(added) == ["kidde_backup"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '  "kidde_backup":\n' + _NEW_SERVICE.split("\n", 1)[1],
+        "  'kidde_backup':\n" + _NEW_SERVICE.split("\n", 1)[1],
+        "  kidde_backup :\n" + _NEW_SERVICE.split("\n", 1)[1],
+        "include:\n  - path: ops/backup/compose.yml\n",
+    ],
+    ids=["double-quoted", "single-quoted", "space-before-colon", "include"],
+)
+def test_a_service_the_check_cannot_read_fails_it(text: str) -> None:
+    added = COMPOSE.replace("\nnetworks:\n", "\n" + text + "\nnetworks:\n", 1)
+    assert added != COMPOSE
+    with pytest.raises(AssertionError):
+        _unbounded_logging(added)
 
 
 def test_a_column_0_comment_under_services_does_not_end_the_scan() -> None:
