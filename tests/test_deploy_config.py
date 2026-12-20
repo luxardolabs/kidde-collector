@@ -200,7 +200,9 @@ def _service_in(compose: str, name: str) -> str:
     """One service's block in `compose`: from its `  <name>:` line to the next top-level key or
     service."""
     match = re.search(
-        rf"^  {re.escape(name)}:\n((?:(?:    .*)?\n)+?)(?=^  \S|^\S|\Z)", compose, re.M
+        rf"^  {re.escape(name)}:(?:[ \t].*)?\n((?:(?:    .*)?\n)+?)(?=^  \S|^\S|\Z)",
+        compose,
+        re.M,
     )
     assert match, f"compose has no service {name}"
     return match.group(1)
@@ -210,12 +212,17 @@ def _unbounded_logging(compose: str) -> list[str]:
     """Every service a deploy can start (all but the test-only profile `make test` runs) that
     does not log through the shared block, read from the file so a new service is judged too."""
     body = compose.split("\nservices:\n", 1)[1]
-    body = re.split(r"^\S", body, maxsplit=1, flags=re.M)[0]
-    names = re.findall(r"^  ([A-Za-z0-9_.-]+):$", body, re.M)
+    # The section ends at the next top-level key; a column-0 comment is still inside it.
+    body = re.split(r"^[A-Za-z]", body, maxsplit=1, flags=re.M)[0]
+    # A service's name line may carry an anchor or a trailing comment.
+    names = re.findall(r"^  ([A-Za-z0-9_.-]+):(?:[ \t].*)?$", body, re.M)
+    assert "kidde-collector" in names, f"read no services from compose.yml: {names}"
     return [
         name
         for name in names
-        if 'profiles: ["test"]' not in _service_in(compose, name)
+        if not re.search(
+            r'^    profiles: \["test"\][ \t]*(?:#.*)?$', _service_in(compose, name), re.M
+        )
         and not re.search(r"^    logging: \*logging$", _service_in(compose, name), re.M)
     ]
 
@@ -232,11 +239,28 @@ def test_every_deployed_service_logs_through_the_literal_capped_block() -> None:
     assert _unbounded_logging(COMPOSE) == []
 
 
-def test_a_new_service_without_the_logging_block_is_caught() -> None:
-    added = COMPOSE.replace(
-        "\nnetworks:\n",
-        '\n  kidde_backup:\n    profiles: ["devhost"]\n    image: alpine:3\n\nnetworks:\n',
-        1,
-    )
+_NEW_SERVICE = '  kidde_backup:\n    profiles: ["devhost"]\n    image: alpine:3\n'
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _NEW_SERVICE,
+        "# ── backups ──\n" + _NEW_SERVICE,
+        _NEW_SERVICE.replace("kidde_backup:", "kidde_backup:  # nightly"),
+        _NEW_SERVICE.replace("kidde_backup:", "kidde_backup: &backup"),
+        _NEW_SERVICE
+        + '    # unlike kidde_influxdb_test (profiles: ["test"]) this one is deployed\n',
+    ],
+    ids=["plain", "column-0-comment", "name-comment", "name-anchor", "test-profile-in-comment"],
+)
+def test_a_new_service_without_the_logging_block_is_caught(text: str) -> None:
+    added = COMPOSE.replace("\nnetworks:\n", "\n" + text + "\nnetworks:\n", 1)
     assert added != COMPOSE
     assert _unbounded_logging(added) == ["kidde_backup"]
+
+
+def test_a_column_0_comment_under_services_does_not_end_the_scan() -> None:
+    stripped = COMPOSE.replace("    logging: *logging\n", "")
+    hidden = stripped.replace("\nservices:\n", "\nservices:\n# the services\n", 1)
+    assert "kidde-collector" in _unbounded_logging(hidden)
