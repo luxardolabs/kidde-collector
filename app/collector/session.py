@@ -90,7 +90,8 @@ class KiddeSession:
         # swallowed-exceptions: a failed login must not kill the collector. Returning None
         # is the handled outcome — the caller skips this cycle and the poll loop retries on
         # the next interval (the documented resilience contract). The cause is logged at
-        # error level with its traceback, so the failure is recorded, not lost. (added 2026-09-05)
+        # error level with its traceback, so the failure is recorded, not lost.
+        # Still true at 9a8787fde0. (added 2026-09-05) (reviewed 2026-12-20)
         except Exception as e:
             logger.exception("Failed to create Kidde client: %s", e)
             return None
@@ -108,7 +109,8 @@ class KiddeSession:
         try:
             # blocking-io: aiofiles.open is the ASYNC file API, not pathlib.Path.open — the
             # read is awaited and never touches the loop's thread. Sweep matches on the
-            # method name; the receiver here is the aiofiles module. (added 2026-09-05)
+            # method name; the receiver here is the aiofiles module.
+            # Still true at 9a8787fde0. (added 2026-09-05) (reviewed 2026-12-20)
             async with aiofiles.open(self.cookies_file_path, "rb") as file:
                 cookies = json.loads(await file.read())
         except OSError, ValueError:
@@ -149,6 +151,7 @@ class KiddeSession:
             logger.info("Cleared cached Kidde cookies; will re-login next cycle")
         # swallowed-exceptions: best-effort cleanup. Failing to delete a cached cookie file
         # (read-only mount, permissions) must not abort the re-auth path it exists to enable
-        # — the next login simply overwrites it. Recorded at error level with its traceback. (added 2026-09-05)
+        # — the next login simply overwrites it. Recorded at error level with its
+        # traceback. Still true at 9a8787fde0. (added 2026-09-05) (reviewed 2026-12-20)
         except Exception as e:
             logger.exception("Failed to clear cookies file: %s", e)

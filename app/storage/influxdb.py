@@ -49,8 +49,9 @@ def _age_seconds(timestamp: Any) -> float | None:
             dt = dt.replace(tzinfo=UTC)
         return max(0.0, (datetime.now(UTC) - dt).total_seconds())
     # swallowed-exceptions: an unparseable/absent timestamp is a DATA condition, not an
-    # error — None means "no freshness known" and the caller omits the field. Narrowed from
-    # a bare Exception to the parse failures that can actually occur here. (added 2026-09-05)
+    # error — None means "no freshness known" and the caller omits the field. The catch
+    # names only the parse failures that can occur here.
+    # Still true at 9a8787fde0. (added 2026-09-05) (reviewed 2026-12-20)
     except ValueError, TypeError, AttributeError:
         return None
 
@@ -117,7 +118,8 @@ class InfluxDBStorage:
             logger.info("Connected to InfluxDB (server %s)", version)
         # swallowed-exceptions: the server version is cosmetic log detail. ping() already
         # succeeded above (that is the real health gate), so a version() failure must not
-        # abort a working connection — we just log without the version. (added 2026-09-05)
+        # abort a working connection — we just log without the version.
+        # Still true at 9a8787fde0. (added 2026-09-05) (reviewed 2026-12-20)
         except Exception:
             logger.info("Connected to InfluxDB")
 
@@ -125,9 +127,9 @@ class InfluxDBStorage:
         if self.client is not None:
             # swallowed-exceptions: teardown path. A close failure must not mask the reason
             # we are shutting down (re-raising here would replace the real shutdown cause
-            # with a socket error), so it is recorded at warning level instead of re-raised
-            # — an upgrade from the silent contextlib.suppress(Exception) that previously
-            # discarded it entirely. The client is dropped either way. (added 2026-09-05)
+            # with a socket error), so it is recorded at warning level instead of re-raised.
+            # The client is dropped either way.
+            # Still true at 9a8787fde0. (added 2026-09-05) (reviewed 2026-12-20)
             try:
                 await self.client.close()
             except Exception as e:
