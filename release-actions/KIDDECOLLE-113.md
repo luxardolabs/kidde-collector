@@ -1,9 +1,8 @@
 # KIDDECOLLE-113: container logs are capped
 
-Heads-up for the release notes. Every service in `compose.yml` now logs through one shared block: by default the `json-file` driver, at most 5 files of 10 MB per container. This replaces whatever log driver the host's Docker daemon defaults to.
+Heads-up for the release notes. Every service in `compose.yml` now logs through one shared block: the `json-file` driver, at most 5 files of 10 MB per container. The values are fixed in `compose.yml`; no `.env.<env>` setting changes them.
 
-- **A daemon that ships to Loki** keeps doing so only when its `.env.<env>` sets `LOG_DRIVER` to exactly the daemon's own log-driver value (`docker info --format '{{.LoggingDriver}}'`, e.g. `loki`). The daemon then adds its Loki URL beneath the caps.
-- **journald, syslog, fluentd or gelf** refuse the caps, so `LOG_DRIVER` cannot name them. On such a host the stack logs to capped json-file.
-- `LOG_MAX_SIZE` and `LOG_MAX_FILE` change the caps.
+- **The block names its driver**, so it replaces whatever log driver the host's Docker daemon defaults to. A daemon that ships to Loki, journald or syslog no longer receives these containers' logs; read them with `docker logs <container>`.
+- A `.env.<env>` that sets `LOG_DRIVER`, `LOG_MAX_SIZE` or `LOG_MAX_FILE` is no longer read; the lines can be deleted.
 
 The change takes effect when the containers are recreated (`docker compose up -d`). No image change is needed.

@@ -153,7 +153,7 @@ class KiddeClient:
                 events_list.extend((response or {}).get("events", []))
             return _dict_by_ids(events_list)
         # swallowed-exceptions: the malformed feed is logged and the cycle goes on to
-        # write the devices, the only thing this collector stores.
+        # write the devices, the only thing this collector stores. (added 2026-10-22)
         except (AttributeError, KeyError, TypeError, ValueError) as e:
             logger.warning("Ignoring a malformed Kidde events feed: %s", e)
             return None

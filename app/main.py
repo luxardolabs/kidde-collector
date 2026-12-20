@@ -83,7 +83,8 @@ async def main() -> None:
     # add_signal_handler is the asyncio-correct way to catch signals on the running loop.
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
-        # add_signal_handler is unavailable on some platforms (e.g. Windows)
+        # swallowed-exceptions: add_signal_handler is unavailable on some platforms (e.g.
+        # Windows); there the default signal behaviour stands, which is nothing to report. (added 2026-12-20)
         with contextlib.suppress(NotImplementedError):
             loop.add_signal_handler(sig, _handle_signal, sig)
 

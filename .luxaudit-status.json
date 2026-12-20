@@ -1,12 +1,12 @@
 {
   "guard": "luxaudit",
-  "guard_version": "0.22.0",
+  "guard_version": "0.23.0",
   "repo": "/repo",
-  "packages": 26,
+  "packages": 28,
   "source": "poetry.lock",
   "summary": {
-    "PASS": 26,
-    "FAIL": 0,
+    "PASS": 28,
+    "FAIL": 11,
     "XFAIL": 0
   },
   "vulnerable": [],
@@ -23,7 +23,118 @@
     "inert_reason": "",
     "error": "",
     "not_released": [],
-    "vulnerable": [],
+    "vulnerable": [
+      {
+        "package": "libc-bin",
+        "installed": "2.41-12+deb13u4",
+        "vuln_id": "CVE-2026-136270",
+        "severity": "HIGH",
+        "layer": "os",
+        "path": "",
+        "image": "luxardolabs/kidde-collector:2026.11.2",
+        "fix": "2.41-12+deb13u6"
+      },
+      {
+        "package": "libc6",
+        "installed": "2.41-12+deb13u4",
+        "vuln_id": "CVE-2026-136270",
+        "severity": "HIGH",
+        "layer": "os",
+        "path": "",
+        "image": "luxardolabs/kidde-collector:2026.11.2",
+        "fix": "2.41-12+deb13u6"
+      },
+      {
+        "package": "libssl3t64",
+        "installed": "3.5.7-1~deb13u3",
+        "vuln_id": "CVE-2026-107494",
+        "severity": "HIGH",
+        "layer": "os",
+        "path": "",
+        "image": "luxardolabs/kidde-collector:2026.11.2",
+        "fix": "3.5.10-1~deb13u1"
+      },
+      {
+        "package": "libssl3t64",
+        "installed": "3.5.7-1~deb13u3",
+        "vuln_id": "CVE-2026-124709",
+        "severity": "HIGH",
+        "layer": "os",
+        "path": "",
+        "image": "luxardolabs/kidde-collector:2026.11.2",
+        "fix": "3.5.10-1~deb13u1"
+      },
+      {
+        "package": "libzstd1",
+        "installed": "1.5.7+dfsg-1",
+        "vuln_id": "CVE-2026-124851",
+        "severity": "HIGH",
+        "layer": "os",
+        "path": "",
+        "image": "luxardolabs/kidde-collector:2026.11.2",
+        "fix": "1.5.7+dfsg-1+deb13u1"
+      },
+      {
+        "package": "login.defs",
+        "installed": "1:4.17.4-2",
+        "vuln_id": "CVE-2026-150246",
+        "severity": "HIGH",
+        "layer": "os",
+        "path": "",
+        "image": "luxardolabs/kidde-collector:2026.11.2",
+        "fix": "1:4.17.5-0+deb13u1"
+      },
+      {
+        "package": "openssl",
+        "installed": "3.5.7-1~deb13u3",
+        "vuln_id": "CVE-2026-107494",
+        "severity": "HIGH",
+        "layer": "os",
+        "path": "",
+        "image": "luxardolabs/kidde-collector:2026.11.2",
+        "fix": "3.5.10-1~deb13u1"
+      },
+      {
+        "package": "openssl",
+        "installed": "3.5.7-1~deb13u3",
+        "vuln_id": "CVE-2026-124709",
+        "severity": "HIGH",
+        "layer": "os",
+        "path": "",
+        "image": "luxardolabs/kidde-collector:2026.11.2",
+        "fix": "3.5.10-1~deb13u1"
+      },
+      {
+        "package": "openssl-provider-legacy",
+        "installed": "3.5.7-1~deb13u3",
+        "vuln_id": "CVE-2026-107494",
+        "severity": "HIGH",
+        "layer": "os",
+        "path": "",
+        "image": "luxardolabs/kidde-collector:2026.11.2",
+        "fix": "3.5.10-1~deb13u1"
+      },
+      {
+        "package": "openssl-provider-legacy",
+        "installed": "3.5.7-1~deb13u3",
+        "vuln_id": "CVE-2026-124709",
+        "severity": "HIGH",
+        "layer": "os",
+        "path": "",
+        "image": "luxardolabs/kidde-collector:2026.11.2",
+        "fix": "3.5.10-1~deb13u1"
+      },
+      {
+        "package": "passwd",
+        "installed": "1:4.17.4-2",
+        "vuln_id": "CVE-2026-150246",
+        "severity": "HIGH",
+        "layer": "os",
+        "path": "",
+        "image": "luxardolabs/kidde-collector:2026.11.2",
+        "fix": "1:4.17.5-0+deb13u1"
+      }
+    ],
     "deferred": []
   },
   "ignore_rows": {
@@ -31,6 +142,6 @@
     "expired": [],
     "unjudged": []
   },
-  "commit": "8d605bd616c771ad36fc616b6cc6b71861dfff55",
-  "generated_at": "2026-11-25T05:05:53Z"
+  "commit": "1a36633d0ed8d4c4a30a02171d6ee554e58d3e30",
+  "generated_at": "2026-12-20T19:53:04Z"
 }

@@ -46,7 +46,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # capture filenames / timestamps against IANA zones — python:*-slim ships no
 # /usr/share/zoneinfo. Kidde uses standard IANA zone names, so tzdata-legacy is
 # NOT needed here. `apt-get upgrade` picks up the Debian security fixes released since the
-# base image was cut (luxaudit's image leg scans what ships).
+# base image was cut (luxaudit's image leg scans what ships). OS_UPGRADE_DATE (today's UTC date,
+# passed by the image block on every build) changes this layer's cache key once a day, so the
+# upgrade runs again instead of being served from the build cache.
+ARG OS_UPGRADE_DATE
 RUN apt-get update && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends tzdata \
     && rm -rf /var/lib/apt/lists/*
@@ -73,6 +76,11 @@ COPY app /app/app
 # (bind-mounted at runtime, but the session cookies, heartbeat and capture reference
 # ./output relative to WORKDIR when unmounted).
 RUN mkdir -p /app/output && chown appuser:appuser /app/output
+
+# Bytecode built here, as root: Poetry installs without compiling, and the runtime user cannot
+# write __pycache__, so without it every process (each healthcheck included) recompiles its
+# imports. A package's own .py that does not compile is skipped, as pip does; the app's must.
+RUN python -m compileall -q -j 0 "$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')" || true; python -m compileall -q -j 0 /app
 
 USER appuser
 

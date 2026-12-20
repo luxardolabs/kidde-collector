@@ -25,10 +25,10 @@ name: ${COMPOSE_NAME:-kidde-collector}
 # to InfluxDB. Only the local Grafana publishes, because a human opens it in a browser.
 
 x-logging: &logging
-  driver: ${LOG_DRIVER:-json-file}
+  driver: json-file
   options:
-    max-size: "${LOG_MAX_SIZE:-10m}"
-    max-file: "${LOG_MAX_FILE:-5}"
+    max-size: "10m"
+    max-file: "5"
 
 services:
   # The collector runs in EVERY stack, so it carries no profile. What changes between

@@ -50,7 +50,7 @@ def _age_seconds(timestamp: Any) -> float | None:
         return max(0.0, (datetime.now(UTC) - dt).total_seconds())
     # swallowed-exceptions: an unparseable/absent timestamp is a DATA condition, not an
     # error — None means "no freshness known" and the caller omits the field. Narrowed from
-    # a bare Exception to the parse failures that can actually occur here.
+    # a bare Exception to the parse failures that can actually occur here. (added 2026-09-05)
     except ValueError, TypeError, AttributeError:
         return None
 
@@ -117,7 +117,7 @@ class InfluxDBStorage:
             logger.info("Connected to InfluxDB (server %s)", version)
         # swallowed-exceptions: the server version is cosmetic log detail. ping() already
         # succeeded above (that is the real health gate), so a version() failure must not
-        # abort a working connection — we just log without the version.
+        # abort a working connection — we just log without the version. (added 2026-09-05)
         except Exception:
             logger.info("Connected to InfluxDB")
 
@@ -127,7 +127,7 @@ class InfluxDBStorage:
             # we are shutting down (re-raising here would replace the real shutdown cause
             # with a socket error), so it is recorded at warning level instead of re-raised
             # — an upgrade from the silent contextlib.suppress(Exception) that previously
-            # discarded it entirely. The client is dropped either way.
+            # discarded it entirely. The client is dropped either way. (added 2026-09-05)
             try:
                 await self.client.close()
             except Exception as e:
@@ -155,7 +155,7 @@ class InfluxDBStorage:
                 points.extend(self._device_points(device, location.get("label", "")))
             # swallowed-exceptions: one malformed record (an API change, a new device type
             # without a serial) is logged and skipped so the other detectors are still
-            # written; the False return keeps the heartbeat from vouching for the cycle.
+            # written; the False return keeps the heartbeat from vouching for the cycle. (added 2026-10-22)
             except (KeyError, TypeError, ValueError) as e:
                 skipped += 1
                 logger.exception(
@@ -191,7 +191,7 @@ class InfluxDBStorage:
         # the poll loop retries on the next interval. This collector is a sampler, not a
         # ledger — points are re-derived every cycle, so a dropped batch self-heals rather
         # than being lost data needing a retry queue. InfluxDBError (auth/bucket) is handled
-        # above with actionable guidance; this arm is the transport/unknown catch-all.
+        # above with actionable guidance; this arm is the transport/unknown catch-all. (added 2026-10-10)
         except Exception as e:
             logger.exception("Error writing to InfluxDB: %s", e)
             return False

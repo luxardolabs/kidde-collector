@@ -90,7 +90,7 @@ class KiddeSession:
         # swallowed-exceptions: a failed login must not kill the collector. Returning None
         # is the handled outcome — the caller skips this cycle and the poll loop retries on
         # the next interval (the documented resilience contract). The cause is logged at
-        # error level with its traceback, so the failure is recorded, not lost.
+        # error level with its traceback, so the failure is recorded, not lost. (added 2026-09-05)
         except Exception as e:
             logger.exception("Failed to create Kidde client: %s", e)
             return None
@@ -104,11 +104,11 @@ class KiddeSession:
         # swallowed-exceptions: a cache this process cannot read (OSError: another uid's or
         # a 0000 file) or cannot parse (ValueError: bad UTF-8 or bad JSON) is dropped below
         # so this cycle logs in fresh. It sits on a persistent volume, so dropping it is the
-        # recovery: a restart keeps it.
+        # recovery: a restart keeps it. (added 2026-10-22)
         try:
             # blocking-io: aiofiles.open is the ASYNC file API, not pathlib.Path.open — the
             # read is awaited and never touches the loop's thread. Sweep matches on the
-            # method name; the receiver here is the aiofiles module.
+            # method name; the receiver here is the aiofiles module. (added 2026-09-05)
             async with aiofiles.open(self.cookies_file_path, "rb") as file:
                 cookies = json.loads(await file.read())
         except OSError, ValueError:
@@ -149,6 +149,6 @@ class KiddeSession:
             logger.info("Cleared cached Kidde cookies; will re-login next cycle")
         # swallowed-exceptions: best-effort cleanup. Failing to delete a cached cookie file
         # (read-only mount, permissions) must not abort the re-auth path it exists to enable
-        # — the next login simply overwrites it. Recorded at error level with its traceback.
+        # — the next login simply overwrites it. Recorded at error level with its traceback. (added 2026-09-05)
         except Exception as e:
             logger.exception("Failed to clear cookies file: %s", e)

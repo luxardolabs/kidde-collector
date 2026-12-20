@@ -85,7 +85,7 @@ class KiddeCollector:
             # malformed payload — must not end the process; the next interval retries. The
             # error is logged with its traceback (the JSON line's `exception` field), so
             # nothing vanishes silently. Re-raising here would exit the collector on any
-            # transient.
+            # transient. (added 2026-09-05)
             except Exception as e:
                 logger.exception("An error occurred: %s", e)
 
@@ -94,7 +94,8 @@ class KiddeCollector:
 
             sleep_duration = max(0, config.FETCH_INTERVAL_SECONDS - elapsed)
             logger.info("Sleeping for %.2f seconds until next cycle", sleep_duration)
-            # TimeoutError is normal here: slept the full interval, loop again.
+            # swallowed-exceptions: TimeoutError is the normal end of the sleep (the full
+            # interval passed with no shutdown signal), not a failure; the loop runs again. (added 2026-12-20)
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(shutdown_event.wait(), timeout=sleep_duration)
 
@@ -125,7 +126,7 @@ class KiddeCollector:
         json_file_name = Path(config.EXPORT_FOLDER) / f"api_data_{current_date}.jsonl"
         # Newline-delimited JSON — one compact object per cycle (parseable; date-partitioned).
         # blocking-io: aiofiles.open is the ASYNC file API, not pathlib.Path.open — the
-        # append is awaited and never blocks the loop. Sweep matches on the method name.
+        # append is awaited and never blocks the loop. Sweep matches on the method name. (added 2026-09-05)
         async with aiofiles.open(json_file_name, "a") as f:
             await f.write(json.dumps(serializable_data) + "\n")
         logger.debug("Raw API data saved to %s", json_file_name)
