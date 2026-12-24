@@ -146,7 +146,8 @@ async def test_a_field_type_conflict_is_not_reported_as_landed(
     lines = [JsonFormatter("kidde-collector", "0").format(r) for r in caplog.records]
     assert len(lines) == int(conflict)
     for line in lines:
-        assert "alarm_state" in json.loads(line)["message"]
+        assert "(field alarm_state)" in json.loads(line)["message"]
+        assert "HTTP response headers" not in line
         for private in (live["token"], second, "Live Home"):
             assert private not in line
 

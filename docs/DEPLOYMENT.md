@@ -97,6 +97,8 @@ ssh root@… 'cd /opt/kidde-collector && docker compose pull && docker compose u
 make prod-health  PROD_NODE=…
 ```
 
+Releases before 2026.10.3 have a health check that proves only that the process runs, so after rolling back that far, confirm in `make prod-logs` that writes succeed.
+
 The deploy dir on the node (`/opt/kidde-collector`, or `PROD_DIR`) holds only `compose.yml`, `.env`, and the `output/` bind mount — never source. Delete a `.env.prod` found there: nothing reads it, and it holds credentials.
 
 ## Health, restart, and data
