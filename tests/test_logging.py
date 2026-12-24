@@ -551,7 +551,7 @@ class TestEveryLineIsJson:
         )
         joined = "\n".join(lines)
         assert "not-a-real-url-pass" not in joined and "admin" not in joined
-        assert "***@127.0.0.1:1" in joined
+        assert "KIDDE_COLLECTOR_INFLUXDB_URL: http://***" in joined
         for secret in ("not-a-real-token", "not-a-real-password", "me@example.com"):
             assert secret not in joined
 

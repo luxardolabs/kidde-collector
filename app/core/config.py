@@ -38,18 +38,15 @@ def flush_warnings() -> None:
 
 
 def redact_url(url: str | None) -> str | None:
-    """The URL with any credentials replaced, safe to log.
+    """The URL if it is one startup accepts, which holds no credentials; else its scheme.
 
-    By text, not by parsing: a mistyped URL (no scheme, or a ``/``, ``?`` or ``#`` in the
-    password) parses with its credentials outside the host part. Everything between the
-    scheme and the last ``@`` is masked, and so is a query (``?u=...&p=...``).
+    A refused URL cannot be masked by its parts: with a ``/`` in the password, or the host
+    left out, the credentials are not where a parser looks for them.
     """
-    if not url:
+    if not url or is_http_url(url):
         return url
-    masked = re.sub(
-        r"^([A-Za-z][A-Za-z0-9+.-]*://)?.*@", r"\1***@", url, flags=re.DOTALL
-    )
-    return re.sub(r"\?.*", "?***", masked, flags=re.DOTALL)
+    scheme = re.match(r"[A-Za-z][A-Za-z0-9+.-]*://", url)
+    return (scheme[0] if scheme else "") + "***"
 
 
 def is_http_url(url: str) -> bool:
@@ -58,7 +55,8 @@ def is_http_url(url: str) -> bool:
     Credentials are refused, not parsed: the InfluxDB client cannot send them beside its
     token, and an HTTP client's own errors print the URL they are in.
     """
-    if any(c in "@?#\\" or c.isspace() for c in url):
+    # %40 is an encoded "@", which would make the credentials part of the host name.
+    if any(c in "@?#\\" or c.isspace() for c in url) or "%40" in url:
         return False
     try:
         parts = urlsplit(url)
@@ -73,11 +71,11 @@ def is_http_url(url: str) -> bool:
 
 
 def require_http_url(name: str, url: str) -> None:
-    """Raise ValueError, with the URL redacted, unless it is a plain http(s) address."""
+    """Raise ValueError, never quoting the refused part, unless it is a plain address."""
     if not is_http_url(url):
         raise ValueError(
             f"Invalid {name} format: {redact_url(url)}. It must be http(s)://host:port "
-            "with an optional path, and no credentials, query or fragment"
+            "with an optional path, and no credentials, query, fragment, quotes or spaces"
         )
 
 
@@ -155,7 +153,7 @@ def _warn_if_insecure_url(name: str, url: str | None) -> None:
 
     Only for a URL startup accepts: in a mistyped one the host can be part of a password.
     """
-    if url and is_http_url(url) and url.startswith("http://"):
+    if url and is_http_url(url) and url.lower().startswith("http://"):
         host = urlsplit(url).hostname or ""
         if host not in ("localhost", "127.0.0.1", "kidde_influxdb", "kidde_fake"):
             _warn(

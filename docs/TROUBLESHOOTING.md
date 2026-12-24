@@ -24,7 +24,7 @@ Work through these in order:
 - Double-check `KIDDE_COLLECTOR_KIDDE_USERNAME` / `_KIDDE_PASSWORD` — they're the same credentials as the Kidde HomeSafe app.
 - If you changed your Kidde password, update the env file and restart.
 - A rejected login logs `Kidde rejected the login (N in a row)` with Kidde's status and the collector **backs off** before trying again: 60 seconds, doubling per rejection up to an hour, so a wrong password cannot get the account throttled or locked. Any 4xx but a 408 counts as a rejection (a 423 or 429 means Kidde has locked or throttled the account), and so does a login whose session Kidde refuses straight away. A restart retries straight away. An outage (a 5xx or no answer) is retried every cycle.
-- The collector logs in once and caches the session cookie in `output/`; a `403` clears it and forces a clean re-login on the next cycle. An occasional 403 → re-auth is normal, not an error.
+- The collector logs in once and caches the session cookie in `output/`; a `401` or `403` clears it and forces a clean re-login on the next cycle. An occasional re-login is normal, not an error.
 - An unreadable cookie file (truncated by a crash or a full disk) is logged as `Cookie cache … is unreadable`, deleted, and replaced by a fresh login in the same cycle. There is nothing to clean up by hand.
 - `Session cookie not saved` means the collector cannot write `output/`. It keeps the session in memory and goes on writing readings, but the container reports unhealthy, because the health heartbeat lives in the same directory. Give the directory to uid 1000.
 

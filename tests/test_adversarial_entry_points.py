@@ -388,6 +388,9 @@ class TestUrlCredentials:
             pytest.param(f"http://admin:{SECRET}[x@{HOST}", id="bracket"),
             pytest.param(f"http://admin:{SECRET}\uff1f@{HOST}", id="fullwidth"),
             pytest.param(f"http://{HOST}?u=admin&p={SECRET}", id="query"),
+            pytest.param(f"http://{HOST}#token={SECRET}", id="fragment"),
+            pytest.param(f"http://admin:{SECRET}", id="host-forgotten"),
+            pytest.param(f"http://admin%3A{SECRET}%40{HOST}", id="encoded-at"),
         ],
     )
     @pytest.mark.parametrize("name", ["INFLUXDB_URL", "API_BASE_URL"])
@@ -654,24 +657,64 @@ class TestLeftoverHeartbeat:
         assert beat.stat().st_mtime == 0
 
 
-class TestExpiredSession:
-    @pytest.mark.parametrize("other", [401, 500], ids=["control", "one-500"])
-    async def test_a_refused_session_is_renewed(
-        self, monkeypatch, tmp_path, storage, other
+# One poll interval, scaled from the shipped 60 s; the first backoff is one interval and
+# the cap is sixty, as shipped.
+UNIT = 0.05
+
+
+class TestOutageBesideARefusedLocation:
+    @pytest.mark.parametrize("shared", [200, 403], ids=["control", "refused-location"])
+    async def test_readings_resume_when_the_outage_ends(
+        self, monkeypatch, tmp_path, storage, shared
     ):
-        """Kidde still lists the locations; the cached cookie is refused for the devices."""
-        (tmp_path / "cookies.json").write_text('{"session": "expired"}')
+        """Location 1 always answers `shared`; location 2 is down for 35 poll intervals."""
+        down = False
 
         async def devices(r: web.Request) -> web.StreamResponse:
             lid = int(r.match_info["lid"])
-            if r.cookies["session"] == "expired":
-                return web.json_response({}, status=401 if lid == 1 else other)
+            if lid == 1:
+                return web.json_response([], status=shared)
+            if down:
+                return web.json_response({}, status=500)
             return web.json_response([device(lid, location_id=lid)])
 
         server = await kidde_with({("GET", "/api/v4/location/{lid}/device"): devices})
-        await run_cycles(monkeypatch, tmp_path, server, storage, 5)
-        assert server.logins() == 1
-        assert written_serials(storage) == {"SN1", "SN2"}
+        point_endpoints(monkeypatch, f"http://127.0.0.1:{server.port}/api/v4")
+        for name, value in {
+            "COOKIES_DIR": tmp_path,
+            "EXPORT_FOLDER": str(tmp_path),
+            "KIDDE_USERNAME": "u",
+            "KIDDE_PASSWORD": "p",
+            "FETCH_INTERVAL_SECONDS": UNIT,
+            "LOGIN_BACKOFF_BASE_SECONDS": UNIT,
+            "LOGIN_BACKOFF_MAX_SECONDS": 60 * UNIT,
+        }.items():
+            monkeypatch.setattr(config, name, value)
+        session = KiddeSession()
+        await session.connect()
+        stop = asyncio.Event()
+        write_api: Any = storage.write_api
+        loop = asyncio.create_task(KiddeCollector(session, storage).run(stop))
+        try:
+            async with asyncio.timeout(20):
+                while "SN2" not in written_serials(storage):
+                    await asyncio.sleep(UNIT / 5)
+                down = True
+                await asyncio.sleep(35 * UNIT)
+                down = False
+                before, ended = write_api.write.await_count, time.monotonic()
+                while write_api.write.await_count == before:
+                    await asyncio.sleep(UNIT / 5)
+                late = (time.monotonic() - ended) / UNIT
+        finally:
+            stop.set()
+            await loop
+            await session.close()
+            await server.stop()
+        assert late < 4, (
+            f"first reading {late:.0f} poll intervals after the outage ended, "
+            f"{server.logins()} logins"
+        )
 
 
 NAMES = [

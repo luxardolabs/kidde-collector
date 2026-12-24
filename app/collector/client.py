@@ -165,9 +165,8 @@ class KiddeClient:
         """Refresh the dataset of locations, devices, and (optionally) events.
 
         A location whose devices cannot be fetched costs its own devices: the others are
-        returned, with ``complete`` False. When no location answers and one refuses the
-        session, it is an expired one and raises KiddeClientAuthError, as a refused location
-        list does.
+        returned, with ``complete`` False. A session every location refuses is an expired
+        one and raises KiddeClientAuthError, as a refused location list does.
         """
         locations, complete = _dict_by_ids(
             _require_list(await self._request(KiddeAPIEndpoints.LOCATIONS), "location"),
@@ -209,7 +208,7 @@ class KiddeClient:
                     type(e).__name__,
                     e,
                 )
-        if refused and refused + failed == len(locations):
+        if locations and refused == len(locations):
             raise KiddeClientAuthError
         devices, complete = _dict_by_ids(devices_list, "device")
         return devices, complete and not refused and not failed

@@ -103,7 +103,7 @@ The deploy dir on the node (`/opt/kidde-collector`, or `PROD_DIR`) holds only `c
 
 ## Health, restart, and data
 
-- **Health:** `docker run --rm <image> python -m app.health.check` — non-zero exit means unhealthy. Healthy means a cycle reached InfluxDB recently: the collector touches `output/.last_success` after each successful write and clears it at startup. A collector that cannot log in to Kidde or write to InfluxDB goes unhealthy instead of reporting alive. See `KIDDE_COLLECTOR_HEALTH_CHECK_MAX_AGE`.
+- **Health:** `docker exec kidde-collector python -m app.health.check`, in the running container — non-zero exit means unhealthy. Healthy means a cycle reached InfluxDB recently: the collector touches `output/.last_success` after each successful write and clears it at startup. A collector that cannot log in to Kidde or write to InfluxDB goes unhealthy instead of reporting alive. See `KIDDE_COLLECTOR_HEALTH_CHECK_MAX_AGE`.
 - **Restart:** every long-running service uses `restart: unless-stopped`, written in `compose.yml` itself (no env variable sets it). A collector stopped by hand stays down across a daemon or host restart until it is started again.
 - **Logs:** every deployed service logs through `compose.yml`'s shared `x-logging` block, written literally: the `json-file` driver, at most 5 files of 10 MB per container, so a stream of errors cannot fill the node's disk. The block names its driver, so a Docker daemon whose default driver is another one (Loki, journald) does not receive these containers' logs; read them with `docker logs`, or `make prod-logs` for a remote node.
 - **State:** the only durable state is `output/` (the session cookie + optional captures). InfluxDB holds the metrics.
