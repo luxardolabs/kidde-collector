@@ -62,8 +62,8 @@ def _require_writable(point: Point) -> None:
     One such point makes the client, or the server, refuse the whole cycle's batch.
     """
     for name in point._fields:
-        if not name or name.endswith("\\"):
-            raise ValueError("a field name is empty or ends in a backslash")
+        if not name or "\\" in name:
+            raise ValueError("a field name is empty or holds a backslash")
     # Raises on a value of an unsupported type, and on text that has no UTF-8 form.
     point.to_line_protocol().encode()
 
@@ -82,11 +82,7 @@ class InfluxDBStorage:
             raise ValueError(
                 "Missing required InfluxDB parameter (url/token/org/bucket)"
             )
-        if not config.is_http_url(url):
-            raise ValueError(
-                f"Invalid InfluxDB URL format: {config.redact_url(url)}. It must be "
-                "http(s)://host:port, with any /, ? or # in a password percent-encoded"
-            )
+        config.require_http_url("InfluxDB URL", url)
 
         self.url: str = url
         self.token: str = token

@@ -56,6 +56,7 @@ def validate_environment() -> None:
     if missing:
         logger.error("Missing required environment variables: %s", ", ".join(missing))
         raise ValueError("Missing required environment variables")
+    config.require_http_url("Kidde API base URL", config.API_BASE_URL)
 
 
 async def main() -> None:
@@ -106,6 +107,11 @@ if __name__ == "__main__":
     try:
         with asyncio.Runner() as runner:
             runner.run(main())
+            # Everything is closed. A normal exit would still wait for a name lookup left
+            # running in its thread (Kidde's DNS not answering), past Docker's 10-second
+            # stop timeout, and the clean stop would end as a kill.
+            logging.shutdown()
+            os._exit(0)
     except ValueError as e:
         # A configuration error (missing variable, malformed InfluxDB URL): say which, then exit
         # 1. Without this record a bad URL exits silently.

@@ -38,34 +38,47 @@ def flush_warnings() -> None:
 
 
 def redact_url(url: str | None) -> str | None:
-    """The URL with any ``user:password@`` credentials replaced, safe to log.
+    """The URL with any credentials replaced, safe to log.
 
     By text, not by parsing: a mistyped URL (no scheme, or a ``/``, ``?`` or ``#`` in the
     password) parses with its credentials outside the host part. Everything between the
-    scheme and the last ``@`` is masked.
+    scheme and the last ``@`` is masked, and so is a query (``?u=...&p=...``).
     """
     if not url:
         return url
-    return re.sub(r"^([A-Za-z][A-Za-z0-9+.-]*://)?.*@", r"\1***@", url, flags=re.DOTALL)
+    masked = re.sub(
+        r"^([A-Za-z][A-Za-z0-9+.-]*://)?.*@", r"\1***@", url, flags=re.DOTALL
+    )
+    return re.sub(r"\?.*", "?***", masked, flags=re.DOTALL)
 
 
 def is_http_url(url: str) -> bool:
-    """Whether the URL is http(s) with a host and a valid port, and no ``@`` past the host.
+    """Whether the URL is a plain http(s) base address: a host, an optional port and path.
 
-    An ``@`` in the path, query or fragment is a password holding a ``/``, ``?`` or ``#``:
-    the host is then part of the credentials, and any client error would print them.
+    Credentials are refused, not parsed: the InfluxDB client cannot send them beside its
+    token, and an HTTP client's own errors print the URL they are in.
     """
+    if any(c in "@?#\\" or c.isspace() for c in url):
+        return False
     try:
         parts = urlsplit(url)
         # .port raises ValueError on a port that is no number.
-        well_formed = bool(parts.hostname) and parts.port != 0
+        return (
+            parts.scheme in ("http", "https")
+            and bool(parts.hostname)
+            and parts.port != 0
+        )
     except ValueError:
         return False
-    return (
-        well_formed
-        and parts.scheme in ("http", "https")
-        and "@" not in parts.path + parts.query + parts.fragment
-    )
+
+
+def require_http_url(name: str, url: str) -> None:
+    """Raise ValueError, with the URL redacted, unless it is a plain http(s) address."""
+    if not is_http_url(url):
+        raise ValueError(
+            f"Invalid {name} format: {redact_url(url)}. It must be http(s)://host:port "
+            "with an optional path, and no credentials, query or fragment"
+        )
 
 
 class ConfigValidator:
@@ -138,10 +151,11 @@ def get_env_log_level(key: str, default: str = "INFO") -> str:
 
 
 def _warn_if_insecure_url(name: str, url: str | None) -> None:
-    """Warn when a URL uses cleartext http:// to a non-local host (token/data in the clear)."""
-    if url and url.startswith("http://"):
-        # urlsplit, not string slicing: `http://user:pass@host` would otherwise read `user`
-        # as the host and log it.
+    """Warn when a URL uses cleartext http:// to a non-local host (token/data in the clear).
+
+    Only for a URL startup accepts: in a mistyped one the host can be part of a password.
+    """
+    if url and is_http_url(url) and url.startswith("http://"):
         host = urlsplit(url).hostname or ""
         if host not in ("localhost", "127.0.0.1", "kidde_influxdb", "kidde_fake"):
             _warn(

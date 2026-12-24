@@ -117,6 +117,7 @@ class TestRedactUrl:
             ("admin:pw@influx:8086", "***@influx:8086"),
             ("http://admin:p/w@influx:8086", "http://***@influx:8086"),
             ("http://admin:p#w?@x@influx:8086", "http://***@influx:8086"),
+            ("http://influx:8086?u=admin&p=pw", "http://influx:8086?***"),
             (None, None),
             ("", ""),
         ],
@@ -126,11 +127,52 @@ class TestRedactUrl:
     ) -> None:
         assert config.redact_url(url) == expected
 
-    def test_cleartext_warning_names_the_host_not_the_user(
-        self, caplog: pytest.LogCaptureFixture
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "http://admin:pw@influx.example.com:8086",
+            "http://admin:x@pw/y@influx.example.com:8086",
+            "http://admin:p[w@influx.example.com:8086",
+        ],
+    )
+    def test_cleartext_warning_is_not_made_from_a_url_with_credentials(
+        self, caplog: pytest.LogCaptureFixture, url: str
     ) -> None:
+        """Its "host" can be part of the password; startup refuses the URL anyway."""
         with caplog.at_level(logging.WARNING, logger="app.core.config"):
-            config._warn_if_insecure_url("X", "http://admin:pw@influx.example.com:8086")
-        (record,) = caplog.records
-        assert "'influx.example.com'" in record.getMessage()
-        assert "admin" not in record.getMessage()
+            config._warn_if_insecure_url("X", url)
+        assert caplog.records == []
+
+
+class TestIsHttpUrl:
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "http://influx:8086",
+            "https://influx.example.com/influxdb/",
+            "http://[::1]:8086",
+            "HTTP://10.0.0.5",
+        ],
+    )
+    def test_a_plain_address_is_accepted(self, url: str) -> None:
+        assert config.is_http_url(url)
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "",
+            "influx:8086",
+            "ftp://influx",
+            "http://",
+            "http://influx:port",
+            "http://influx:0",
+            "http://influx:8086 ",
+            "http://admin:pw@influx:8086",
+            "http://admin:p\\w@influx:8086",
+            "http://influx:8086?u=admin&p=pw",
+            "http://influx:8086#x",
+            "http://[influx",
+        ],
+    )
+    def test_anything_else_is_refused(self, url: str) -> None:
+        assert not config.is_http_url(url)

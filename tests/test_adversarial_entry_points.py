@@ -17,12 +17,15 @@ import pytest
 from aiohttp import web
 
 from app.collector.client import KiddeDataset
+from app.collector.poller import KiddeCollector
+from app.collector.session import KiddeSession
 from app.core import config
 from app.storage.influxdb import InfluxDBStorage
 from tests.test_cycle_resilience import (
     Server,
     device,
     kidde,
+    point_endpoints,
     run_cycles,
     storage,
     written_serials,
@@ -364,26 +367,44 @@ def run_module(module: str, tmp_path: Path, **env: str) -> tuple[int, str]:
     return done.returncode, done.stdout + done.stderr
 
 
+SECRET = "Zq9secret"
+HOST = "127.0.0.1:9"
+
+
 class TestUrlCredentials:
+    """Startup refuses a URL holding credentials, in the JSON log and without printing them."""
+
     @pytest.mark.parametrize(
         "url",
         [
-            pytest.param("http://admin:Zq9secret@127.0.0.1:9", id="control"),
-            pytest.param("admin:Zq9secret@127.0.0.1:9", id="no-scheme"),
-            pytest.param(
-                "http://admin:Zq9secret/x@127.0.0.1:9", id="slash-in-password"
-            ),
-            pytest.param("http://admin:Zq9secret#x@127.0.0.1:9", id="hash-in-password"),
-            pytest.param(
-                "http://admin:Zq9secret?x@127.0.0.1:9", id="query-in-password"
-            ),
+            pytest.param(f"http://admin:{SECRET}@{HOST}", id="well-formed"),
+            pytest.param(f"http://admin:{SECRET}%2Fx@{HOST}", id="encoded"),
+            pytest.param(f"admin:{SECRET}@{HOST}", id="no-scheme"),
+            pytest.param(f"http://admin:{SECRET}/x@{HOST}", id="slash"),
+            pytest.param(f"http://admin:{SECRET}#x@{HOST}", id="hash"),
+            pytest.param(f"http://admin:{SECRET}?x@{HOST}", id="question"),
+            pytest.param(f"http://admin:{SECRET}\\x@{HOST}", id="backslash"),
+            pytest.param(f"http://admin:x@{SECRET}/y@{HOST}", id="at-then-slash"),
+            pytest.param(f"http://admin:{SECRET}[x@{HOST}", id="bracket"),
+            pytest.param(f"http://admin:{SECRET}\uff1f@{HOST}", id="fullwidth"),
+            pytest.param(f"http://{HOST}?u=admin&p={SECRET}", id="query"),
         ],
     )
-    def test_the_startup_log_never_holds_them(self, tmp_path, url):
-        code, out = run_module("app.main", tmp_path, KIDDE_COLLECTOR_INFLUXDB_URL=url)
-        lines = [line[:260] for line in out.splitlines() if "Zq9secret" in line]
+    @pytest.mark.parametrize("name", ["INFLUXDB_URL", "API_BASE_URL"])
+    def test_startup_refuses_the_url_and_never_prints_them(self, tmp_path, name, url):
+        env = {"KIDDE_COLLECTOR_INFLUXDB_URL": f"http://{HOST}"}
+        env[f"KIDDE_COLLECTOR_{name}"] = url
+        code, out = run_module("app.main", tmp_path, **env)
         assert code == 1
-        assert lines == []
+        assert [x[:260] for x in out.splitlines() if SECRET.lower() in x.lower()] == []
+        assert "Startup aborted: Invalid" in out, out[-300:]
+
+    def test_control_a_plain_url_is_tried(self, tmp_path):
+        code, out = run_module(
+            "app.main", tmp_path, KIDDE_COLLECTOR_INFLUXDB_URL=f"http://{HOST}"
+        )
+        assert code == 1
+        assert f"could not reach http://{HOST}" in out
 
 
 class TestHealthAgreesWithTheCollector:
@@ -519,3 +540,180 @@ class TestShutdown:
         assert process.returncode == 0
         assert (b"was abandoned" in out) is (delay == 30)
         assert heartbeat(tmp_path) is (delay != 30)
+
+    async def test_sigterm_during_a_stuck_name_lookup_exits_in_time(self, tmp_path):
+        """A lookup runs in a thread nothing can cancel, and exiting would wait for it."""
+        script = tmp_path / "stuck_dns.py"
+        script.write_text(
+            "import runpy, socket, sys, time\n"
+            "def stuck(*a, **k):\n"
+            "    print('LOOKUP', flush=True)\n"
+            "    time.sleep(30)\n"
+            "socket.getaddrinfo = stuck\n"
+            f"sys.path.insert(0, {str(ROOT)!r})\n"
+            "runpy.run_module('app.main', run_name='__main__')\n"
+        )
+        influx = Server()
+        influx.route("*", "/{tail:.*}", status(204))
+        await influx.start()
+        process = await asyncio.create_subprocess_exec(
+            sys.executable,
+            str(script),
+            cwd=ROOT,
+            env=module_env(
+                tmp_path,
+                KIDDE_COLLECTOR_INFLUXDB_URL=f"http://127.0.0.1:{influx.port}",
+                KIDDE_COLLECTOR_API_BASE_URL="http://kidde.invalid/api/v4",
+            ),
+            stdout=asyncio.subprocess.PIPE,
+        )
+        assert process.stdout is not None
+        try:
+            async with asyncio.timeout(30):
+                while b"LOOKUP" not in await process.stdout.readline():
+                    pass
+            process.send_signal(signal.SIGTERM)
+            out, _ = await asyncio.wait_for(process.communicate(), 9)
+        finally:
+            if process.returncode is None:
+                process.kill()
+            await influx.stop()
+        assert process.returncode == 0
+        assert b"shutdown complete" in out
+
+
+class TestBackoffLength:
+    @pytest.mark.parametrize("base", [0.5, 1], ids=["control", "equal-to-interval"])
+    async def test_the_next_login_comes_when_the_log_says(
+        self, monkeypatch, tmp_path, storage, base
+    ):
+        """Shipped: a 60 s first backoff and a 60 s poll, scaled here to 1 s each."""
+        server = await kidde([device(1)], login_status=401)
+        point_endpoints(monkeypatch, f"http://127.0.0.1:{server.port}/api/v4")
+        monkeypatch.setattr(config, "COOKIES_DIR", tmp_path)
+        monkeypatch.setattr(config, "EXPORT_FOLDER", str(tmp_path))
+        monkeypatch.setattr(config, "KIDDE_USERNAME", "u")
+        monkeypatch.setattr(config, "KIDDE_PASSWORD", "p")
+        monkeypatch.setattr(config, "FETCH_INTERVAL_SECONDS", 1)
+        monkeypatch.setattr(config, "LOGIN_BACKOFF_BASE_SECONDS", base)
+        session = KiddeSession()
+        await session.connect()
+        stop = asyncio.Event()
+        start = time.monotonic()
+        loop = asyncio.create_task(KiddeCollector(session, storage).run(stop))
+        while server.logins() < 2:
+            await asyncio.sleep(0.01)
+        gap = time.monotonic() - start
+        stop.set()
+        await loop
+        await session.close()
+        await server.stop()
+        assert gap < 1.5, f"second login after {gap:.2f} s, logged as 1 s"
+
+
+class TestLeftoverHeartbeat:
+    @pytest.mark.parametrize("leftover", [False, True], ids=["control", "leftover"])
+    async def test_an_unwritable_output_dir_goes_on_writing_readings(
+        self, monkeypatch, tmp_path, storage, leftover
+    ):
+        """docs/TROUBLESHOOTING.md: it "goes on writing readings" and is unhealthy."""
+        out = tmp_path / "out"
+        out.mkdir()
+        if leftover:
+            (out / config.HEARTBEAT_FILENAME).touch()
+        out.chmod(0o500)
+        server = await kidde([device(1)])
+        try:
+            await run_cycles(monkeypatch, out, server, storage, 2)
+        finally:
+            out.chmod(0o700)
+            await server.stop()
+        assert written_serials(storage) == {"SN1"}
+
+    @pytest.mark.parametrize("writable", [True, False], ids=["control", "read-only"])
+    def test_a_heartbeat_the_collector_cannot_write_proves_nothing(
+        self, tmp_path, writable
+    ):
+        beat = tmp_path / config.HEARTBEAT_FILENAME
+        beat.touch()
+        beat.chmod(0o644 if writable else 0o444)
+        code, out = run_module("app.health.check", tmp_path)
+        assert code == (0 if writable else 1), out
+
+    def test_a_heartbeat_that_cannot_be_deleted_is_dated_to_the_epoch(
+        self, monkeypatch, tmp_path, storage
+    ):
+        beat = tmp_path / config.HEARTBEAT_FILENAME
+        beat.touch()
+        monkeypatch.setattr(config, "EXPORT_FOLDER", str(tmp_path))
+        tmp_path.chmod(0o500)
+        try:
+            KiddeCollector(KiddeSession.__new__(KiddeSession), storage)
+        finally:
+            tmp_path.chmod(0o700)
+        assert beat.stat().st_mtime == 0
+
+
+class TestExpiredSession:
+    @pytest.mark.parametrize("other", [401, 500], ids=["control", "one-500"])
+    async def test_a_refused_session_is_renewed(
+        self, monkeypatch, tmp_path, storage, other
+    ):
+        """Kidde still lists the locations; the cached cookie is refused for the devices."""
+        (tmp_path / "cookies.json").write_text('{"session": "expired"}')
+
+        async def devices(r: web.Request) -> web.StreamResponse:
+            lid = int(r.match_info["lid"])
+            if r.cookies["session"] == "expired":
+                return web.json_response({}, status=401 if lid == 1 else other)
+            return web.json_response([device(lid, location_id=lid)])
+
+        server = await kidde_with({("GET", "/api/v4/location/{lid}/device"): devices})
+        await run_cycles(monkeypatch, tmp_path, server, storage, 5)
+        assert server.logins() == 1
+        assert written_serials(storage) == {"SN1", "SN2"}
+
+
+NAMES = [
+    *("plain", "a\\,b", "a\\ b", "a\\=b", " a", "a ", "#x", '"q"', "a\x00b"),
+    *("_field", "_measurement", "_time", "\u00e9"),
+    *("a,b", "a=b", "\ufffe"),
+]
+TEXTS = [
+    *("plain", "Up\\ Down", "Up\\,Down", "A\\=B", "L\nM", "L\rM", "L\tM", "\x00", " "),
+    *("\n", "A\\\n", "\r", "\ufffe", ' "q" ', "a\\\\ b", "\\", "x\\\\"),
+]
+
+
+class TestLineProtocol:
+    @pytest.mark.parametrize("where", ["name", "label", "value"])
+    async def test_an_odd_record_costs_only_itself(self, live, where):
+        """One sound detector beside one odd one, on the real server."""
+        s = InfluxDBStorage()
+        await s.connect()
+        problems: list[str] = []
+        try:
+            for text in NAMES if where == "name" else TEXTS:
+                good, odd = f"G{uuid.uuid4().hex}", f"O{uuid.uuid4().hex}"
+                extra: dict[str, Any] = {
+                    "name": {text: 1.0},
+                    "label": {"label": text},
+                    "value": {f"text_{where}": text},
+                }[where]
+                devices = {
+                    1: device(1, serial_number=good),
+                    2: device(2, serial_number=odd, **extra),
+                }
+                landed = await s.write_dataset(
+                    KiddeDataset({1: {"label": "H"}}, devices, None)
+                )
+                got = _query(live, odd)
+                if not _query(live, good):
+                    problems.append(f"{text[:9]!r}: SOUND LOST landed={landed}")
+                if landed and "smoke_alarm" not in got:
+                    problems.append(f"{text[:9]!r}: ODD LOST behind landed=True")
+                elif landed and where == "name" and got.get(text) != 1.0:
+                    problems.append(f"{text[:9]!r}: FIELD LOST behind landed=True")
+        finally:
+            await s.close()
+        assert not problems, "\n" + "\n".join(problems)

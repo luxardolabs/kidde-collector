@@ -51,7 +51,19 @@ class KiddeCollector:
         # container would vouch for this one until it aged out: a new build that cannot log
         # in would report healthy through a deploy's smoke. Health starts unproven.
         self._heartbeat = Path(config.EXPORT_FOLDER) / config.HEARTBEAT_FILENAME
-        self._heartbeat.unlink(missing_ok=True)
+        # swallowed-exceptions: a directory this process cannot write must not stop the
+        # readings. The check refuses a heartbeat it cannot write, and one that is still
+        # writable is dated to the epoch here. (added 2026-12-24)
+        try:
+            self._heartbeat.unlink(missing_ok=True)
+        except OSError as e:
+            logger.exception(
+                "%s is not writable, so this container reports unhealthy: %s",
+                config.EXPORT_FOLDER,
+                e,
+            )
+            with contextlib.suppress(OSError):
+                os.utime(self._heartbeat, (0, 0))
         # Consecutive rejected logins, and when the next login may be tried (monotonic).
         self._login_rejections = 0
         self._login_retry_at = 0.0
@@ -98,7 +110,9 @@ class KiddeCollector:
             except KiddeLoginRejectedError as e:
                 self._login_rejections += 1
                 delay = self._login_backoff_seconds()
-                self._login_retry_at = time.monotonic() + delay
+                # From the cycle's start, so the cycle that is due at the end of the delay
+                # makes the login rather than arriving just before it.
+                self._login_retry_at = start_time + delay
                 logger.exception(
                     "Kidde rejected the login (%d in a row): %s. For a 401 or 403, check "
                     "KIDDE_COLLECTOR_KIDDE_USERNAME / KIDDE_COLLECTOR_KIDDE_PASSWORD; the "

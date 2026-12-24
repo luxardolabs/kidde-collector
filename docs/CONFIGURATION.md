@@ -27,11 +27,11 @@ These environment variables MUST be set for the application to run:
 
 ## Kidde API Configuration
 
-| Variable                                    | Default                                 | Description                                                                 |
-| ------------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------- |
-| `KIDDE_COLLECTOR_API_BASE_URL`              | `https://api.homesafe.kidde.com/api/v4` | Kidde API base URL. Override to target the harness emulator (dev/demo/e2e). |
-| `KIDDE_COLLECTOR_GET_EVENTS`                | `false`                                 | Also fetch per-location events each cycle.                                  |
-| `KIDDE_COLLECTOR_SKIP_OFFLINE_MEASUREMENTS` | `true`                                  | See [Offline devices](#offline-devices).                                    |
+| Variable                                    | Default                                 | Description                                                                                                    |
+| ------------------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `KIDDE_COLLECTOR_API_BASE_URL`              | `https://api.homesafe.kidde.com/api/v4` | Kidde API base URL. Override to target the harness emulator (dev/demo/e2e). No credentials, query or fragment. |
+| `KIDDE_COLLECTOR_GET_EVENTS`                | `false`                                 | Also fetch per-location events each cycle.                                                                     |
+| `KIDDE_COLLECTOR_SKIP_OFFLINE_MEASUREMENTS` | `true`                                  | See [Offline devices](#offline-devices).                                                                       |
 
 ## Offline devices
 
@@ -51,13 +51,13 @@ The collector authenticates once with a cookie session, persists the cookies to 
 
 ## InfluxDB Configuration
 
-| Variable                             | Default                  | Description                                                                                                                    |
-| ------------------------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| `KIDDE_COLLECTOR_INFLUXDB_URL`       | — (required)             | InfluxDB server URL: `http(s)://host:port`, the API address, not a web UI page. Percent-encode `/`, `?` and `#` in a password. |
-| `KIDDE_COLLECTOR_INFLUXDB_TOKEN`     | — (required)             | InfluxDB auth token.                                                                                                           |
-| `KIDDE_COLLECTOR_INFLUXDB_ORG`       | — (required)             | InfluxDB organization.                                                                                                         |
-| `KIDDE_COLLECTOR_INFLUXDB_BUCKET`    | — (required)             | Target bucket.                                                                                                                 |
-| `KIDDE_COLLECTOR_MEASUREMENT_DEVICE` | `kidde_collector_device` | Measurement name for device metrics.                                                                                           |
+| Variable                             | Default                  | Description                                                                                                                                            |
+| ------------------------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `KIDDE_COLLECTOR_INFLUXDB_URL`       | — (required)             | InfluxDB server URL: `http(s)://host:port`, the API address, not a web UI page. No credentials in the URL: the collector authenticates with the token. |
+| `KIDDE_COLLECTOR_INFLUXDB_TOKEN`     | — (required)             | InfluxDB auth token.                                                                                                                                   |
+| `KIDDE_COLLECTOR_INFLUXDB_ORG`       | — (required)             | InfluxDB organization.                                                                                                                                 |
+| `KIDDE_COLLECTOR_INFLUXDB_BUCKET`    | — (required)             | Target bucket.                                                                                                                                         |
+| `KIDDE_COLLECTOR_MEASUREMENT_DEVICE` | `kidde_collector_device` | Measurement name for device metrics.                                                                                                                   |
 
 Writes use the asyncio-native `InfluxDBClientAsync` (fleet ingestion standard): one client per process, and each poll cycle's points are handed to a single awaited batch write — no background flush thread, nothing to flush on shutdown. This v2 write path works against InfluxDB 2.x and 3.x alike.
 

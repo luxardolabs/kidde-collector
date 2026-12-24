@@ -37,6 +37,9 @@ def check_heartbeat() -> tuple[bool, str]:
     heartbeat = Path(OUTPUT_DIR) / HEARTBEAT_FILENAME
     if not heartbeat.exists():
         return False, f"No successful cycle yet ({heartbeat} absent)"
+    if not os.access(heartbeat, os.W_OK):
+        # The collector runs as this same user: it did not touch this file, and cannot.
+        return False, f"{heartbeat} is not writable, so it proves no recent cycle"
 
     # Both sides tz-aware (UTC). Naive local wall-clock is not monotonic: at a DST
     # fall-back the local hour REPEATS, so a heartbeat written at 01:30 CDT and read at
