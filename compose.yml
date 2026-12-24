@@ -93,7 +93,12 @@ services:
       # The image also declares /etc/influxdb2 (the CLI config written at setup) a VOLUME;
       # left unmapped it is a fresh anonymous volume every `up`, abandoned every `down`.
       - kidde_influxdb_config:/etc/influxdb2
-      - ./ops/influxdb/init-dbrp.sh:/docker-entrypoint-initdb.d/init-dbrp.sh:ro
+      - type: bind
+        source: ./ops/influxdb/init-dbrp.sh
+        target: /docker-entrypoint-initdb.d/init-dbrp.sh
+        read_only: true
+        bind:
+          create_host_path: false
     # NO host port. The collector and Grafana both reach InfluxDB over the compose network
     # (http://kidde_influxdb:8086), so publishing it only creates a fleet-wide collision —
     # 8086 is owned by whichever collector stack came up first. To poke the API by hand,
@@ -156,7 +161,12 @@ services:
     volumes:
       - kidde_dev_influxdb_data:/var/lib/influxdb2
       - kidde_dev_influxdb_config:/etc/influxdb2
-      - ./ops/influxdb/init-dbrp.sh:/docker-entrypoint-initdb.d/init-dbrp.sh:ro
+      - type: bind
+        source: ./ops/influxdb/init-dbrp.sh
+        target: /docker-entrypoint-initdb.d/init-dbrp.sh
+        read_only: true
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD", "influx", "ping", "--host", "http://localhost:8086"]
       interval: 3s
@@ -180,11 +190,16 @@ services:
     # Served by name on the dev host's edge, so it refuses a guessable admin password and
     # sets the one in the env file on every start (ops/grafana/dev-entrypoint.sh). The check
     # is in the container, not a required compose variable: compose interpolates every
-    # service, and the demo, e2e and test stacks set no dev Grafana password. A missing bind
-    # source arrives as a directory, which sh would run as a silent exit 0.
+    # service, and the demo, e2e and test stacks set no dev Grafana password. A directory
+    # already in the script's place still mounts, and sh would run it as a silent exit 0.
     entrypoint: ["/bin/sh", "-c", "test -f /ops/dev-entrypoint.sh || { echo 'REFUSING: /ops/dev-entrypoint.sh is not mounted: run the dev stack from a checkout the dev host has at the same path' >&2; exit 1; }; exec /bin/sh /ops/dev-entrypoint.sh"]
     volumes:
-      - ./ops/grafana/dev-entrypoint.sh:/ops/dev-entrypoint.sh:ro
+      - type: bind
+        source: ./ops/grafana/dev-entrypoint.sh
+        target: /ops/dev-entrypoint.sh
+        read_only: true
+        bind:
+          create_host_path: false
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/shared-local:/var/lib/grafana/dashboards:ro
       - kidde_dev_grafana_data:/var/lib/grafana

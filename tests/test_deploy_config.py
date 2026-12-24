@@ -62,11 +62,18 @@ def test_each_grafana_reaches_its_own_stacks_influxdb() -> None:
 
 def test_the_dev_grafana_starts_through_the_password_guard() -> None:
     service = _service("kidde_dev_grafana")
-    # sh exits 0, silently, when its script is a directory: the shape docker gives a missing
-    # bind source. Grafana must then fail loudly instead of restarting in silence.
+    # sh exits 0, silently, when its script is a directory, which still mounts where one is
+    # already in the file's place. Grafana must then fail loudly, not restart in silence.
     assert 'entrypoint: ["/bin/sh", "-c", "test -f /ops/dev-entrypoint.sh' in service
     assert "exit 1; }; exec /bin/sh /ops/dev-entrypoint.sh" in service
-    assert "- ./ops/grafana/dev-entrypoint.sh:/ops/dev-entrypoint.sh:ro" in service
+    assert (
+        "      - type: bind\n"
+        "        source: ./ops/grafana/dev-entrypoint.sh\n"
+        "        target: /ops/dev-entrypoint.sh\n"
+        "        read_only: true\n"
+        "        bind:\n"
+        "          create_host_path: false\n"
+    ) in service
     # No compose default supplies a password the guard would then have to catch.
     assert "GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-}" in service
 

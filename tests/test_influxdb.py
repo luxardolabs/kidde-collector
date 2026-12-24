@@ -253,13 +253,14 @@ class TestWriteErrorGuidance:
         )
         caplog.clear()
         with caplog.at_level(logging.DEBUG):
-            InfluxDBStorage._log_write_error(
-                InfluxDBError(response=FakeResponse(422, body))
-            )
+            error = InfluxDBError(response=FakeResponse(422, body))
+            InfluxDBStorage._log_write_error(error)
         (record,) = caplog.records
         assert record.levelno == logging.ERROR
         assert "alarm_state" in record.getMessage()
         assert "whole points" in record.getMessage()
+        # The line is handed the error itself, so the logging module can withhold its text.
+        assert record.args == (error,)
 
     def test_unknown_status_still_reports(self, caplog):
         with caplog.at_level(logging.ERROR):

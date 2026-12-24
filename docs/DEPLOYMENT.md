@@ -30,7 +30,7 @@ All stacks are `.yml`, run on the Docker bridge network (the Kidde API is a clou
 All configuration is via `KIDDE_COLLECTOR_*` environment variables ([CONFIGURATION.md](CONFIGURATION.md) has the full list). Secrets live in **gitignored** env files — only `.env.example` (the template) is committed.
 
 ```bash
-cp .env.example .env.prod      # then fill in Kidde creds + your InfluxDB URL/org/bucket/token
+cp .env.example .env.prod      # then set ENV_FILE=.env, and fill in Kidde creds + your InfluxDB URL/org/bucket/token
 ```
 
 Required: `KIDDE_COLLECTOR_KIDDE_USERNAME`, `_KIDDE_PASSWORD`, `_INFLUXDB_URL`, `_INFLUXDB_TOKEN`, `_INFLUXDB_ORG`, `_INFLUXDB_BUCKET`. Inside a Compose network, set `_INFLUXDB_URL` to the InfluxDB **service name** (e.g. `http://influxdb:8086`), not `localhost`.
@@ -54,8 +54,8 @@ The no-profile stack of `compose.yml` runs the published image against your exte
 
 ```bash
 make prod-up                   # docker compose --env-file .env.prod pull && up -d
-make prod-logs                 # follow
-make prod-ps                   # status
+docker logs -f kidde-collector # follow
+docker ps --filter name=kidde-collector   # status and health
 make prod-down                 # stop
 ```
 
@@ -70,34 +70,34 @@ Build on your build host, push the image, then deploy to a node that only pulls 
 git tag -a v$(cat VERSION) -m v$(cat VERSION) && git push origin v$(cat VERSION)
 make release && make release-public
 
-# one-time: create the bind-mount data dir on the node (owned by uid 1000)
-make prod-init    PROD_NODE=collector01.example.com
-
-# push compose.yml + .env.prod to the node (repo is the source of truth)
-make prod-sync    PROD_NODE=collector01.example.com
-
-# pull the TAG pinned in .env.prod and (re)create the container on the node
+# deploy the released VERSION to the node
 make prod-deploy  PROD_NODE=collector01.example.com
 ```
+
+`make prod-deploy` runs from a clean checkout of the release. It refuses a version that is not published, pins `TAG` in `.env.prod`, sends `compose.yml` and the env file to the node (checksummed), pulls, creates a missing data directory under the deploy dir owned by uid 1000, recreates the container, and passes only when the `kidde-collector` container runs that release and its own health check is healthy. It pulls `ghcr.io/luxardolabs/kidde-collector`, so `.env.prod` has `REGISTRY=ghcr.io`; for another registry, set `PROD_IMAGE` to match.
+
+The node holds the env file as `.env`, so `.env.prod` must set `ENV_FILE=.env`. Set `OUTPUT_VOLUME=./output` to keep the data beside it.
 
 Operating the node:
 
 ```bash
-make prod-status       PROD_NODE=…   # container status
-make prod-logs-remote  PROD_NODE=…   # follow logs
-make prod-health       PROD_NODE=…   # run the in-container health check
-make prod-rollback     PROD_NODE=…   # list image tags cached on the node to roll back to
+make prod-sync    PROD_NODE=…   # send compose.yml + the env file only; restarts nothing
+make prod-ps      PROD_NODE=…   # container status
+make prod-logs    PROD_NODE=…   # follow logs
+make prod-health  PROD_NODE=…   # fail unless the container is running, healthy and staying up
 ```
 
-The deploy dir on the node (`/opt/kidde-collector` by default) holds only `compose.yml`, `.env.prod`, and the `output/` bind mount — never source.
+To roll back, check out the older release's tag and deploy it: `git checkout v<older> && make prod-deploy PROD_NODE=…`.
+
+The deploy dir on the node (`/opt/kidde-collector`, or `PROD_DIR`) holds only `compose.yml`, `.env`, and the `output/` bind mount — never source.
 
 ## Health, restart, and data
 
 - **Health:** `docker run --rm <image> python -m app.health.check` — non-zero exit means unhealthy. Healthy means a cycle reached InfluxDB recently: the collector touches `output/.last_success` after each successful write and clears it at startup. A collector that cannot log in to Kidde or write to InfluxDB goes unhealthy instead of reporting alive. See `KIDDE_COLLECTOR_HEALTH_CHECK_MAX_AGE`.
 - **Restart:** every long-running service uses `restart: unless-stopped`, written in `compose.yml` itself (no env variable sets it). A collector stopped by hand stays down across a daemon or host restart until it is started again.
-- **Logs:** every deployed service logs through `compose.yml`'s shared `x-logging` block, written literally: the `json-file` driver, at most 5 files of 10 MB per container, so a stream of errors cannot fill the node's disk. The block names its driver, so a Docker daemon whose default driver is another one (Loki, journald) does not receive these containers' logs; read them with `docker logs` or `make prod-logs`.
+- **Logs:** every deployed service logs through `compose.yml`'s shared `x-logging` block, written literally: the `json-file` driver, at most 5 files of 10 MB per container, so a stream of errors cannot fill the node's disk. The block names its driver, so a Docker daemon whose default driver is another one (Loki, journald) does not receive these containers' logs; read them with `docker logs`, or `make prod-logs` for a remote node.
 - **State:** the only durable state is `output/` (the session cookie + optional captures). InfluxDB holds the metrics.
 
 ## Upgrading
 
-Bump the pinned `TAG` in `.env.prod` and recreate: `make prod-deploy PROD_NODE=…`. Released `:<version>` tags are immutable, so a pinned deploy never changes under you.
+On a remote node, check out the new release's tag and run `make prod-deploy PROD_NODE=…`, which pins `TAG` for you. With `make prod-up`, set the new `TAG` in `.env.prod` first. Released `:<version>` tags are immutable, so a pinned deploy never changes under you.

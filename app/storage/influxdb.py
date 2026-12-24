@@ -213,14 +213,11 @@ class InfluxDBStorage:
                 "InfluxDB write failed (404 Not Found) — bucket or org does not exist."
             )
         elif status == 422:
-            message = str(getattr(error, "message", None) or error)
-            fields = sorted(set(re.findall(r'input field "([^"]+)"', message)))
             logger.error(
-                "InfluxDB rejected whole points on a field type conflict (field %s): every "
-                "line carrying it was dropped, so those devices went unwritten this cycle. "
+                "InfluxDB rejected whole points on a field type conflict: every line carrying "
+                "the field it names was dropped, so those devices went unwritten this cycle: "
                 "%s",
-                ", ".join(fields) or "unknown",
-                message,
+                error,
             )
         else:
             logger.error("InfluxDB write failed: %s", error)

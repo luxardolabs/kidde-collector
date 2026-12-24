@@ -77,10 +77,11 @@ COPY app /app/app
 # ./output relative to WORKDIR when unmounted).
 RUN mkdir -p /app/output && chown appuser:appuser /app/output
 
-# Bytecode built here, as root: Poetry installs without compiling, and the runtime user cannot
-# write __pycache__, so without it every process (each healthcheck included) recompiles its
-# imports. A package's own .py that does not compile is skipped, as pip does; the app's must.
-RUN python -m compileall -q -j 0 "$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')" || true; python -m compileall -q -j 0 /app
+# Bytecode built here, as root: the base image ships the standard library without it, Poetry
+# installs without compiling, and the runtime user cannot write __pycache__, so without it every
+# process (each healthcheck included) recompiles its imports. A library or package .py that does
+# not compile is skipped, as pip does; the app's must.
+RUN python -m compileall -q -j 0 $(python -c 'import sysconfig; p = sysconfig.get_paths(); print(p["stdlib"], p["purelib"])') || true; python -m compileall -q -j 0 /app
 
 USER appuser
 

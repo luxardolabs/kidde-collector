@@ -1,6 +1,6 @@
 {
   "guard": "luxarch",
-  "guard_version": "0.389.0",
+  "guard_version": "0.390.0",
   "repo": "/repo",
   "targets": [
     {
@@ -1002,8 +1002,10 @@
         "crashed": false,
         "deferred": false,
         "inert": true,
-        "inert_reason": "the runtime of a service on an image this repo builds is not read, so its one healthcheck is undecided: service `kidde-collector` (no Dockerfile of its build is in the repo)",
-        "unjudged": [],
+        "inert_reason": "judged nothing at 1 site(s) it could not read, and found no violation where it could: compose.yml: NOT JUDGED: service `kidde-collector` (no Dockerfile of its build is in the repo): its runtime is not read, so its one healthcheck is undecided",
+        "unjudged": [
+          "compose.yml"
+        ],
         "fix": "",
         "example": ""
       },
@@ -1029,6 +1031,34 @@
         "deferred": false,
         "inert": true,
         "inert_reason": "no service of the deployed stack pulls an image this repo builds \u2014 nothing to check",
+        "unjudged": [],
+        "fix": "",
+        "example": ""
+      },
+      {
+        "rule": "repo.compose_file_mounts_fail_closed",
+        "status": "PASS",
+        "since": "0.390.0",
+        "violations": 0,
+        "crashed": false,
+        "deferred": false,
+        "inert": false,
+        "inert_reason": "",
+        "unjudged": [
+          "compose.yml"
+        ],
+        "fix": "",
+        "example": ""
+      },
+      {
+        "rule": "repo.front_upstream_pinned",
+        "status": "INERT",
+        "since": "0.390.0",
+        "violations": 0,
+        "crashed": false,
+        "deferred": false,
+        "inert": true,
+        "inert_reason": "no compose service runs a proxy on a network other projects' containers join \u2014 nothing to check",
         "unjudged": [],
         "fix": "",
         "example": ""
@@ -1125,6 +1155,19 @@
         "example": ""
       },
       {
+        "rule": "repo.test_suite_parallel",
+        "status": "PASS",
+        "since": "0.390.0",
+        "violations": 0,
+        "crashed": false,
+        "deferred": false,
+        "inert": false,
+        "inert_reason": "",
+        "unjudged": [],
+        "fix": "",
+        "example": ""
+      },
+      {
         "rule": "repo.image_block_wired",
         "status": "PASS",
         "since": "0.280.0",
@@ -1139,15 +1182,15 @@
       },
       {
         "rule": "repo.prod_deploy_wired",
-        "status": "FAIL",
+        "status": "PASS",
         "since": "0.378.0",
-        "violations": 8,
+        "violations": 0,
         "crashed": false,
         "deferred": false,
         "inert": false,
         "inert_reason": "",
         "unjudged": [],
-        "fix": "Paste `luxarch --emit prod-deploy` below the image block and delete the hand-written prod-sync / prod-deploy (and prod-ps / prod-logs / prod-health) targets; set PROD_JUMP / PROD_NODE / PROD_DIR in the gitignored Makefile.local and PROD_URL above the asset. Where the asset cannot serve this repo, escalate to the luxarch maintainer and leave this red lit. See --doc FLEET-BUILD-DEPLOY-STANDARD, \"Prod deploy\".",
+        "fix": "",
         "example": ""
       },
       {
@@ -1321,20 +1364,20 @@
       }
     ],
     "summary": {
-      "PASS": 73,
-      "FAIL": 1,
+      "PASS": 76,
+      "FAIL": 0,
       "XFAIL": 0,
       "XPASS": 0,
-      "INERT": 14
+      "INERT": 15
     }
   },
   "summary": {
-    "PASS": 83,
-    "FAIL": 1,
+    "PASS": 86,
+    "FAIL": 0,
     "XFAIL": 0,
     "XPASS": 0,
-    "INERT": 16
+    "INERT": 17
   },
-  "commit": "fd51c918fe2de246ede2f5fa4bc2604bf26f019f",
-  "generated_at": "2026-12-20T20:51:17Z"
+  "commit": "7897eba5a10d4e3ead81d9ff5cd0b35a651a0437",
+  "generated_at": "2026-12-24T20:58:30Z"
 }

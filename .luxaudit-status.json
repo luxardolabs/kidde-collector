@@ -1,12 +1,12 @@
 {
   "guard": "luxaudit",
-  "guard_version": "0.23.0",
+  "guard_version": "0.24.0",
   "repo": "/repo",
   "packages": 28,
   "source": "poetry.lock",
   "summary": {
     "PASS": 28,
-    "FAIL": 11,
+    "FAIL": 0,
     "XFAIL": 0
   },
   "vulnerable": [],
@@ -18,123 +18,22 @@
   "by_public_version": [],
   "warnings": [],
   "image": {
-    "ref": "luxardolabs/kidde-collector:2026.11.2",
+    "ref": "luxardolabs/kidde-collector:2026.12.0",
     "inert": false,
     "inert_reason": "",
     "error": "",
     "not_released": [],
-    "vulnerable": [
+    "os": [
       {
-        "package": "libc-bin",
-        "installed": "2.41-12+deb13u4",
-        "vuln_id": "CVE-2026-136270",
-        "severity": "HIGH",
-        "layer": "os",
-        "path": "",
-        "image": "luxardolabs/kidde-collector:2026.11.2",
-        "fix": "2.41-12+deb13u6"
-      },
-      {
-        "package": "libc6",
-        "installed": "2.41-12+deb13u4",
-        "vuln_id": "CVE-2026-136270",
-        "severity": "HIGH",
-        "layer": "os",
-        "path": "",
-        "image": "luxardolabs/kidde-collector:2026.11.2",
-        "fix": "2.41-12+deb13u6"
-      },
-      {
-        "package": "libssl3t64",
-        "installed": "3.5.7-1~deb13u3",
-        "vuln_id": "CVE-2026-107494",
-        "severity": "HIGH",
-        "layer": "os",
-        "path": "",
-        "image": "luxardolabs/kidde-collector:2026.11.2",
-        "fix": "3.5.10-1~deb13u1"
-      },
-      {
-        "package": "libssl3t64",
-        "installed": "3.5.7-1~deb13u3",
-        "vuln_id": "CVE-2026-124709",
-        "severity": "HIGH",
-        "layer": "os",
-        "path": "",
-        "image": "luxardolabs/kidde-collector:2026.11.2",
-        "fix": "3.5.10-1~deb13u1"
-      },
-      {
-        "package": "libzstd1",
-        "installed": "1.5.7+dfsg-1",
-        "vuln_id": "CVE-2026-124851",
-        "severity": "HIGH",
-        "layer": "os",
-        "path": "",
-        "image": "luxardolabs/kidde-collector:2026.11.2",
-        "fix": "1.5.7+dfsg-1+deb13u1"
-      },
-      {
-        "package": "login.defs",
-        "installed": "1:4.17.4-2",
-        "vuln_id": "CVE-2026-150246",
-        "severity": "HIGH",
-        "layer": "os",
-        "path": "",
-        "image": "luxardolabs/kidde-collector:2026.11.2",
-        "fix": "1:4.17.5-0+deb13u1"
-      },
-      {
-        "package": "openssl",
-        "installed": "3.5.7-1~deb13u3",
-        "vuln_id": "CVE-2026-107494",
-        "severity": "HIGH",
-        "layer": "os",
-        "path": "",
-        "image": "luxardolabs/kidde-collector:2026.11.2",
-        "fix": "3.5.10-1~deb13u1"
-      },
-      {
-        "package": "openssl",
-        "installed": "3.5.7-1~deb13u3",
-        "vuln_id": "CVE-2026-124709",
-        "severity": "HIGH",
-        "layer": "os",
-        "path": "",
-        "image": "luxardolabs/kidde-collector:2026.11.2",
-        "fix": "3.5.10-1~deb13u1"
-      },
-      {
-        "package": "openssl-provider-legacy",
-        "installed": "3.5.7-1~deb13u3",
-        "vuln_id": "CVE-2026-107494",
-        "severity": "HIGH",
-        "layer": "os",
-        "path": "",
-        "image": "luxardolabs/kidde-collector:2026.11.2",
-        "fix": "3.5.10-1~deb13u1"
-      },
-      {
-        "package": "openssl-provider-legacy",
-        "installed": "3.5.7-1~deb13u3",
-        "vuln_id": "CVE-2026-124709",
-        "severity": "HIGH",
-        "layer": "os",
-        "path": "",
-        "image": "luxardolabs/kidde-collector:2026.11.2",
-        "fix": "3.5.10-1~deb13u1"
-      },
-      {
-        "package": "passwd",
-        "installed": "1:4.17.4-2",
-        "vuln_id": "CVE-2026-150246",
-        "severity": "HIGH",
-        "layer": "os",
-        "path": "",
-        "image": "luxardolabs/kidde-collector:2026.11.2",
-        "fix": "1:4.17.5-0+deb13u1"
+        "image": "luxardolabs/kidde-collector:2026.12.0",
+        "declared": "luxardolabs/kidde-collector:{version}",
+        "title": "Kidde Collector",
+        "family": "debian",
+        "name": "13.8",
+        "eosl": false
       }
     ],
+    "vulnerable": [],
     "deferred": []
   },
   "ignore_rows": {
@@ -142,6 +41,6 @@
     "expired": [],
     "unjudged": []
   },
-  "commit": "fd51c918fe2de246ede2f5fa4bc2604bf26f019f",
-  "generated_at": "2026-12-20T20:51:17Z"
+  "commit": "7897eba5a10d4e3ead81d9ff5cd0b35a651a0437",
+  "generated_at": "2026-12-24T20:58:30Z"
 }
