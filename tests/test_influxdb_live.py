@@ -6,6 +6,8 @@ these prove the server accepts it: connect() pings a live server, write_dataset(
 Flux query reads back the tags and fields the dashboards select on.
 """
 
+import json
+import logging
 import os
 import uuid
 
@@ -14,6 +16,7 @@ from influxdb_client import InfluxDBClient
 
 from app.collector.client import KiddeDataset
 from app.core import config
+from app.core.logging_config import JsonFormatter
 from app.storage.influxdb import InfluxDBStorage
 
 
@@ -114,10 +117,14 @@ def _device(serial: str, **extra: object) -> dict[str, object]:
 
 @pytest.mark.parametrize("conflict", [True, False])
 async def test_a_field_type_conflict_is_not_reported_as_landed(
-    live: dict[str, str], monkeypatch: pytest.MonkeyPatch, conflict: bool
+    live: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    conflict: bool,
 ) -> None:
     """InfluxDB answers a field type conflict with 422 and drops the WHOLE line, this
-    detector's smoke_alarm included, so the heartbeat must not vouch for that cycle."""
+    detector's smoke_alarm included, so the heartbeat must not vouch for that cycle. The ERROR line names the field, and
+    carries neither the token nor the device's identity."""
     # A measurement of its own: field types persist on the server across tests.
     monkeypatch.setattr(
         config, "MEASUREMENT_DEVICE", f"kidde_conflict_{uuid.uuid4().hex[:8]}"
@@ -129,11 +136,19 @@ async def test_a_field_type_conflict_is_not_reported_as_landed(
     )
 
     drifted = _device(second, smoke_alarm=True, alarm_state=1 if conflict else False)
-    landed = await _write(KiddeDataset(locations, {2: drifted}, None))
+    caplog.clear()
+    with caplog.at_level(logging.ERROR):
+        landed = await _write(KiddeDataset(locations, {2: drifted}, None))
 
     stored = _query(live, second)
     assert landed is not conflict
     assert ("smoke_alarm" in stored) is not conflict
+    lines = [JsonFormatter("kidde-collector", "0").format(r) for r in caplog.records]
+    assert len(lines) == int(conflict)
+    for line in lines:
+        assert "alarm_state" in json.loads(line)["message"]
+        for private in (live["token"], second, "Live Home"):
+            assert private not in line
 
 
 @pytest.mark.parametrize("label", ["Hall\\", "Hall"])

@@ -5,7 +5,7 @@ name: ${COMPOSE_NAME:-kidde-collector}
 # outside compose (`make build-local` / `make release` / `make harness-build`) and this file
 # only RUNS a tag. See luxarch --doc FLEET-BUILD-DEPLOY-STANDARD / --playbook compose-hygiene.
 #
-#   docker compose --env-file .env.prod up -d                      # prod: collector only
+#   ENV_FILE=.env.prod docker compose --env-file .env.prod up -d   # prod: collector only
 #   docker compose --env-file .env.dev  up -d                      # collector -> YOUR InfluxDB
 #   make dev-deploy  (.env.dev: COMPOSE_PROFILES=devhost)          # dev host: + its own pair
 #   docker compose --env-file .env.demo --profile demo up -d       # fake Kidde + bundled stack

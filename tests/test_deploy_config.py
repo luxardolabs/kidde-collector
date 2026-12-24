@@ -91,6 +91,32 @@ def test_a_refused_dev_grafana_fails_the_deploy() -> None:
     assert re.search(r"^      start_period: 120s$", service, re.M)
 
 
+def test_every_documented_prod_compose_command_names_the_env_file_here() -> None:
+    """.env.prod sets ENV_FILE=.env, its name on the prod node; on this machine a compose
+    command without ENV_FILE=.env.prod in front finds no such file and fails."""
+    seen = 0
+    for name in ("compose.yml", "Makefile", "README.md", "docs/DEPLOYMENT.md"):
+        for line in (REPO / name).read_text().splitlines():
+            if "--env-file .env.prod" in line and not line.startswith("  --env-file"):
+                seen += 1
+                assert "ENV_FILE=.env.prod" in line, f"{name}: {line}"
+    assert seen >= 4
+
+
+def test_the_documented_deploys_give_the_collector_a_data_dir_it_can_write() -> None:
+    """The collector runs as uid 1000: a data directory docker creates is root's, and every
+    cycle then fails saving the session cookie."""
+    doc = (REPO / "docs" / "DEPLOYMENT.md").read_text()
+    (copy_step,) = re.findall(r"^cp \.env\.example \.env\.prod.*$", doc, re.M)
+    assert "ENV_FILE=.env " in copy_step
+    assert "OUTPUT_VOLUME=./output" in copy_step
+    for start in ("docker run -d", "make prod-up "):
+        before = doc[: doc.index("\n" + start)].rsplit("```bash", 1)[1]
+        assert "chown 1000:1000 output" in before, start
+    makefile = (REPO / "Makefile").read_text()
+    assert re.search(r"^PROD_DATA_OWNER := 1000:1000$", makefile, re.M)
+
+
 def test_the_dev_grafanas_address_is_no_other_open_claim() -> None:
     """172.30.0.16 is taken by another repo's dev front; two containers pinned at one
     address on dev-edge make whichever starts second fail, and the edge then serves the

@@ -18,7 +18,7 @@ Pin a specific `:<version>` for anything you run unattended: a version tag never
 | Stack          | how it runs                                                                | source          | InfluxDB/Grafana          | make                                       |
 | -------------- | -------------------------------------------------------------------------- | --------------- | ------------------------- | ------------------------------------------ |
 | collector-only | `--env-file .env.dev` (no profile)                                         | real            | external (yours)          | `docker compose --env-file .env.dev up -d` |
-| prod           | `--env-file .env.prod` (no profile)                                        | real            | external (yours)          | `make prod-*`                              |
+| prod           | `ENV_FILE=.env.prod … --env-file .env.prod` (no profile)                   | real            | external (yours)          | `make prod-*`                              |
 | dev            | `KIDDE_LOCAL_ENV_FILE=.env.dev.local … --env-file .env.demo --profile dev` | real            | bundled, auto-provisioned | `make dev-up`                              |
 | demo           | `--env-file .env.demo --profile demo`                                      | fake (emulator) | bundled, auto-provisioned | `make demo-up`                             |
 | test           | `--env-file .env.e2e --profile e2e`                                        | fake            | bundled, no Grafana       | `make test-e2e`                            |
@@ -30,16 +30,17 @@ All stacks are `.yml`, run on the Docker bridge network (the Kidde API is a clou
 All configuration is via `KIDDE_COLLECTOR_*` environment variables ([CONFIGURATION.md](CONFIGURATION.md) has the full list). Secrets live in **gitignored** env files — only `.env.example` (the template) is committed.
 
 ```bash
-cp .env.example .env.prod      # then set ENV_FILE=.env, and fill in Kidde creds + your InfluxDB URL/org/bucket/token
+cp .env.example .env.prod      # then set ENV_FILE=.env and OUTPUT_VOLUME=./output, and fill in Kidde creds + your InfluxDB URL/org/bucket/token
 ```
 
 Required: `KIDDE_COLLECTOR_KIDDE_USERNAME`, `_KIDDE_PASSWORD`, `_INFLUXDB_URL`, `_INFLUXDB_TOKEN`, `_INFLUXDB_ORG`, `_INFLUXDB_BUCKET`. Inside a Compose network, set `_INFLUXDB_URL` to the InfluxDB **service name** (e.g. `http://influxdb:8086`), not `localhost`.
 
 ## Option A — `docker run`
 
-Simplest single-container deploy against an InfluxDB you already run:
+Simplest single-container deploy against an InfluxDB you already run. The collector runs as uid 1000 and must own its data directory, or it cannot save its session cookie and every cycle fails:
 
 ```bash
+mkdir -p output && sudo chown 1000:1000 output
 docker run -d --name kidde-collector --restart always \
   --env-file .env.prod \
   -v "$PWD/output:/app/output" \
@@ -53,7 +54,8 @@ The `output/` volume holds the persisted session cookie (so restarts don't re-lo
 The no-profile stack of `compose.yml` runs the published image against your external InfluxDB. `.env.prod` pins the exact `TAG` — a deployable never rolls, so there is no `:latest` here:
 
 ```bash
-make prod-up                   # docker compose --env-file .env.prod pull && up -d
+mkdir -p output && sudo chown 1000:1000 output   # the data dir, owned by the collector's uid
+make prod-up                   # ENV_FILE=.env.prod docker compose --env-file .env.prod pull, then up -d
 docker logs -f kidde-collector # follow
 docker ps --filter name=kidde-collector   # status and health
 make prod-down                 # stop
@@ -76,7 +78,7 @@ make prod-deploy  PROD_NODE=collector01.example.com
 
 `make prod-deploy` runs from a clean checkout of the release. It refuses a version that is not published, pins `TAG` in `.env.prod`, sends `compose.yml` and the env file to the node (checksummed), pulls, creates a missing data directory under the deploy dir owned by uid 1000, recreates the container, and passes only when the `kidde-collector` container runs that release and its own health check is healthy. It pulls `ghcr.io/luxardolabs/kidde-collector`, so `.env.prod` has `REGISTRY=ghcr.io`; for another registry, set `PROD_IMAGE` to match.
 
-The node holds the env file as `.env`, so `.env.prod` must set `ENV_FILE=.env`. Set `OUTPUT_VOLUME=./output` to keep the data beside it.
+The node holds the env file as `.env`, so `.env.prod` must set `ENV_FILE=.env`. It must also set `OUTPUT_VOLUME=./output`: the deploy creates a missing data directory only under the deploy dir, so any other host path has to exist on the node already, owned by uid 1000.
 
 Operating the node:
 
@@ -87,9 +89,15 @@ make prod-logs    PROD_NODE=…   # follow logs
 make prod-health  PROD_NODE=…   # fail unless the container is running, healthy and staying up
 ```
 
-To roll back, check out the older release's tag and deploy it: `git checkout v<older> && make prod-deploy PROD_NODE=…`.
+To roll back, set `TAG=<older>` in `.env.prod`, send it, and recreate on the node. This works for every released version:
 
-The deploy dir on the node (`/opt/kidde-collector`, or `PROD_DIR`) holds only `compose.yml`, `.env`, and the `output/` bind mount — never source.
+```bash
+make prod-sync    PROD_NODE=…
+ssh root@… 'cd /opt/kidde-collector && docker compose pull && docker compose up -d --wait'
+make prod-health  PROD_NODE=…
+```
+
+The deploy dir on the node (`/opt/kidde-collector`, or `PROD_DIR`) holds only `compose.yml`, `.env`, and the `output/` bind mount — never source. Delete a `.env.prod` found there: nothing reads it, and it holds credentials.
 
 ## Health, restart, and data
 

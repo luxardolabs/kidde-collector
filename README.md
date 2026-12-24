@@ -62,7 +62,7 @@ Distinguished by source (real vs fake Kidde) and observability (external vs bund
 | Stack          | how it runs                                                                | source          | InfluxDB/Grafana          | make                                       |
 | -------------- | -------------------------------------------------------------------------- | --------------- | ------------------------- | ------------------------------------------ |
 | collector-only | `--env-file .env.dev` (no profile)                                         | real            | external (yours)          | `docker compose --env-file .env.dev up -d` |
-| prod           | `--env-file .env.prod` (no profile)                                        | real            | external (yours)          | `make prod-*`                              |
+| prod           | `ENV_FILE=.env.prod … --env-file .env.prod` (no profile)                   | real            | external (yours)          | `make prod-*`                              |
 | dev            | `KIDDE_LOCAL_ENV_FILE=.env.dev.local … --env-file .env.demo --profile dev` | real            | bundled, auto-provisioned | `make dev-up`                              |
 | demo           | `--env-file .env.demo --profile demo`                                      | fake (emulator) | bundled, auto-provisioned | `make demo-up`                             |
 | test           | `--env-file .env.e2e --profile e2e`                                        | fake            | bundled, no Grafana       | `make test-e2e`                            |
