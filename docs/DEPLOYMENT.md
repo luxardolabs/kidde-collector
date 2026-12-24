@@ -89,7 +89,7 @@ make prod-logs    PROD_NODE=…   # follow logs
 make prod-health  PROD_NODE=…   # fail unless the container is running, healthy and staying up
 ```
 
-To roll back, set `TAG=<older>` in `.env.prod`, send it, and recreate on the node. This works for every released version:
+To roll back, set `TAG=<older>` in `.env.prod`, send it, and recreate on the node. This works back to the first 2026 release. (`make prod-deploy` always deploys the checkout's own `VERSION` and rewrites `TAG`.)
 
 ```bash
 make prod-sync    PROD_NODE=…

@@ -94,13 +94,23 @@ def test_a_refused_dev_grafana_fails_the_deploy() -> None:
 def test_every_documented_prod_compose_command_names_the_env_file_here() -> None:
     """.env.prod sets ENV_FILE=.env, its name on the prod node; on this machine a compose
     command without ENV_FILE=.env.prod in front finds no such file and fails."""
-    seen = 0
-    for name in ("compose.yml", "Makefile", "README.md", "docs/DEPLOYMENT.md"):
-        for line in (REPO / name).read_text().splitlines():
-            if "--env-file .env.prod" in line and not line.startswith("  --env-file"):
-                seen += 1
-                assert "ENV_FILE=.env.prod" in line, f"{name}: {line}"
-    assert seen >= 4
+    for name in ("compose.yml", "README.md", "CLAUDE.md", "docs/DEPLOYMENT.md"):
+        lines = [
+            line
+            for line in (REPO / name).read_text().splitlines()
+            # `docker run` takes the file itself and reads no ENV_FILE.
+            if re.search(r"--env-file \.env\.(prod|<env>)", line)
+            and not line.startswith("  --env-file")
+        ]
+        assert lines, name
+        for line in lines:
+            assert "ENV_FILE=.env.prod" in line, f"{name}: {line}"
+    makefile = (REPO / "Makefile").read_text()
+    assert re.search(
+        r"^PROD_DC := ENV_FILE=\.env\.prod \$\(DC\) --env-file \.env\.prod$",
+        makefile,
+        re.M,
+    )
 
 
 def test_the_documented_deploys_give_the_collector_a_data_dir_it_can_write() -> None:
@@ -113,6 +123,7 @@ def test_the_documented_deploys_give_the_collector_a_data_dir_it_can_write() -> 
     for start in ("docker run -d", "make prod-up "):
         before = doc[: doc.index("\n" + start)].rsplit("```bash", 1)[1]
         assert "chown 1000:1000 output" in before, start
+    assert '-v "$PWD/output:/app/output"' in doc
     makefile = (REPO / "Makefile").read_text()
     assert re.search(r"^PROD_DATA_OWNER := 1000:1000$", makefile, re.M)
 

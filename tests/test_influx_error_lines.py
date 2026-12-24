@@ -25,11 +25,22 @@ from app.storage.influxdb import InfluxDBStorage
 INFLUX_MESSAGE = "unable to parse 'kidde_collector_device x=': missing field value"
 
 
+CONFLICT_MESSAGE = (
+    'partial write: field type conflict: input field "x" on measurement '
+    '"kidde_collector_device" is type float, already exists as type boolean dropped=1'
+)
+PROXY_COOKIE = "proxy-session-value"
+
+
 class _Influx400(BaseHTTPRequestHandler):
+    status = 400
+    message = INFLUX_MESSAGE
+
     def do_POST(self) -> None:
         self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        body = json.dumps({"code": "invalid", "message": INFLUX_MESSAGE}).encode()
-        self.send_response(400)
+        body = json.dumps({"code": "invalid", "message": self.message}).encode()
+        self.send_response(self.status)
+        self.send_header("Set-Cookie", f"proxy={PROXY_COOKIE}")
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -39,9 +50,14 @@ class _Influx400(BaseHTTPRequestHandler):
         pass
 
 
+class _Influx422(_Influx400):
+    status = 422
+    message = CONFLICT_MESSAGE
+
+
 @pytest.fixture
-def influx_url() -> Iterator[str]:
-    srv = HTTPServer(("127.0.0.1", 0), _Influx400)
+def influx_url(request: pytest.FixtureRequest) -> Iterator[str]:
+    srv = HTTPServer(("127.0.0.1", 0), getattr(request, "param", _Influx400))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_port}"
     srv.shutdown()
@@ -98,11 +114,31 @@ def test_influx_write_failure_line_keeps_influxdbs_message(
     line = _while_client_open(
         influx_url,
         lambda err: _formatted(
-            formatter, lambda: InfluxDBStorage._log_write_error(err)
+            formatter, lambda: InfluxDBStorage._log_write_error(err, [])
         ),
     )
     assert "withheld" not in line, line
     assert "missing field value" in line, line
+
+
+@pytest.mark.parametrize("influx_url", [_Influx422], indirect=True)
+def test_a_type_conflict_line_names_the_field_and_no_response_header(
+    influx_url: str,
+) -> None:
+    """A proxy in front of InfluxDB can set a cookie on the 422; it never reaches the log."""
+
+    def log(err: InfluxDBError) -> str:
+        assert PROXY_COOKIE in str(err)  # the error's own text does hold it
+        return _formatted(
+            JsonFormatter(service="kidde-collector", version="t"),
+            lambda: InfluxDBStorage._log_write_error(
+                err, [Point("kidde_collector_device").field("x", 1)]
+            ),
+        )
+
+    line = _while_client_open(influx_url, log)
+    assert "(field x)" in line, line
+    assert PROXY_COOKIE not in line, line
 
 
 def test_catch_all_write_error_traceback_keeps_the_exception_text(

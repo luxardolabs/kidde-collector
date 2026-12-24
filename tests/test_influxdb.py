@@ -1,6 +1,7 @@
 import logging
 
 import pytest
+from influxdb_client import Point
 from influxdb_client.client.exceptions import InfluxDBError
 
 from app.collector.client import KiddeDataset
@@ -233,7 +234,9 @@ class TestWriteErrorGuidance:
 
     def _messages(self, caplog, status):
         caplog.clear()
-        InfluxDBStorage._log_write_error(InfluxDBError(response=FakeResponse(status)))
+        InfluxDBStorage._log_write_error(
+            InfluxDBError(response=FakeResponse(status)), []
+        )
         return " ".join(r.getMessage() for r in caplog.records)
 
     def test_401_names_the_token_and_bucket(self, caplog):
@@ -254,13 +257,27 @@ class TestWriteErrorGuidance:
         caplog.clear()
         with caplog.at_level(logging.DEBUG):
             error = InfluxDBError(response=FakeResponse(422, body))
-            InfluxDBStorage._log_write_error(error)
+            InfluxDBStorage._log_write_error(
+                error, [Point("m").field("alarm_state", 1.0).field("co2_value", 1.0)]
+            )
         (record,) = caplog.records
         assert record.levelno == logging.ERROR
         assert "alarm_state" in record.getMessage()
         assert "whole points" in record.getMessage()
-        # The line is handed the error itself, so the logging module can withhold its text.
-        assert record.args == (error,)
+        # Only the collector's own field name is logged, never the server's text.
+        assert record.args == ("alarm_state",)
+
+    def test_422_naming_no_written_field_is_not_called_a_type_conflict(self, caplog):
+        """InfluxDB also answers 422 for points outside the bucket's retention period."""
+        body = b'{"message": "points beyond retention policy dropped=1"}'
+        with caplog.at_level(logging.ERROR):
+            InfluxDBStorage._log_write_error(
+                InfluxDBError(response=FakeResponse(422, body)),
+                [Point("m").field("alarm_state", 1.0)],
+            )
+        (record,) = caplog.records
+        assert "type conflict" not in record.getMessage()
+        assert "retention policy" in record.getMessage()
 
     def test_unknown_status_still_reports(self, caplog):
         with caplog.at_level(logging.ERROR):

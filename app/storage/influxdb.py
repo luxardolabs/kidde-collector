@@ -187,7 +187,7 @@ class InfluxDBStorage:
             await self.write_api.write(bucket=self.bucket, org=self.org, record=points)
             logger.debug("Wrote %d points to InfluxDB", len(points))
         except InfluxDBError as e:
-            self._log_write_error(e)
+            self._log_write_error(e, points)
             return False
         # swallowed-exceptions: a failed write is logged with its traceback and the cycle ends;
         # the poll loop retries on the next interval. This collector is a sampler, not a
@@ -200,9 +200,21 @@ class InfluxDBStorage:
         return True
 
     @staticmethod
-    def _log_write_error(error: InfluxDBError) -> None:
-        """Log an InfluxDB write failure with actionable guidance."""
+    def _log_write_error(error: InfluxDBError, points: list[Point]) -> None:
+        """Log an InfluxDB write failure with actionable guidance.
+
+        A field type conflict is logged by the names of the written fields InfluxDB's message
+        mentions, never by its text: the error's text holds the response's headers too.
+        """
         status = getattr(getattr(error, "response", None), "status", None)
+        conflicting = sorted(
+            {
+                name
+                for point in points
+                for name in point._fields
+                if f'input field "{name}"' in str(error.message)
+            }
+        )
         if status == 401:
             logger.error(
                 "InfluxDB rejected the write (401 Unauthorized) — check that the token has "
@@ -212,12 +224,11 @@ class InfluxDBStorage:
             logger.error(
                 "InfluxDB write failed (404 Not Found) — bucket or org does not exist."
             )
-        elif status == 422:
+        elif status == 422 and conflicting:
             logger.error(
-                "InfluxDB rejected whole points on a field type conflict: every line carrying "
-                "the field it names was dropped, so those devices went unwritten this cycle: "
-                "%s",
-                error,
+                "InfluxDB rejected whole points on a field type conflict (field %s): every "
+                "line carrying it was dropped, so those devices went unwritten this cycle.",
+                ", ".join(conflicting),
             )
         else:
             logger.error("InfluxDB write failed: %s", error)
