@@ -174,6 +174,7 @@ class FakeWriteApi:
         self.calls.append({"bucket": bucket, "org": org, "record": record})
         if self.raises is not None:
             raise self.raises
+        return True  # what the client returns for InfluxDB's 204
 
 
 def _storage(monkeypatch, write_api=None):

@@ -7,12 +7,22 @@ from app.collector.endpoints import KiddeAPIEndpoints
 class TestDictByIds:
     def test_keys_by_id(self):
         items = [{"id": 1, "v": "a"}, {"id": 2, "v": "b"}]
-        result = _dict_by_ids(items)
+        result, complete = _dict_by_ids(items, "device")
         assert result == {1: {"id": 1, "v": "a"}, 2: {"id": 2, "v": "b"}}
+        assert complete
 
-    def test_duplicate_ids_raise(self):
-        with pytest.raises(ValueError, match="Duplicate IDs"):
-            _dict_by_ids([{"id": 1}, {"id": 1}])
+    @pytest.mark.parametrize(
+        ("second", "complete"),
+        [({"id": 1, "v": "a"}, True), ({"id": 1, "v": "secret"}, False)],
+        ids=["identical", "conflicting"],
+    )
+    def test_a_duplicate_id_keeps_the_first_and_logs_no_record(
+        self, caplog, second, complete
+    ):
+        result = _dict_by_ids([{"id": 1, "v": "a"}, second, {"id": 2}], "device")
+        assert result == ({1: {"id": 1, "v": "a"}, 2: {"id": 2}}, complete)
+        assert ("id 1" in caplog.text) is (not complete)
+        assert "secret" not in caplog.text
 
 
 class TestEndpoints:

@@ -17,18 +17,20 @@ Work through these in order:
 1. **DBRP mapping (InfluxDB 2.x).** The dashboards use InfluxQL, which on InfluxDB 2.x needs a DBRP mapping. The bundled stacks create it automatically; for your own InfluxDB see [DASHBOARDS.md](DASHBOARDS.md#influxdb-2x--influxql-the-dbrp-mapping).
 1. **Datasource.** Make sure the dashboard's `${data_source}` variable points at the right InfluxDB, and that the datasource's database name matches your bucket.
 1. **Bucket/org/token.** A 401/404 from InfluxDB (visible in the logs) means the token, org, or bucket is wrong.
+1. **InfluxDB URL.** `InfluxDB did not acknowledge the write` means `KIDDE_COLLECTOR_INFLUXDB_URL` reaches a web page, not the API: use the server's address (`http://host:8086`), not a page of its web UI or a sign-in proxy. Nothing is stored and the container reports unhealthy.
 
 ## Collector can't log in to Kidde
 
 - Double-check `KIDDE_COLLECTOR_KIDDE_USERNAME` / `_KIDDE_PASSWORD` — they're the same credentials as the Kidde HomeSafe app.
 - If you changed your Kidde password, update the env file and restart.
-- A rejected login logs `Kidde rejected the login (N in a row)` and the collector **backs off** before trying again: 60 seconds, doubling per rejection up to an hour, so a wrong password cannot get the account throttled or locked. A restart retries straight away.
+- A rejected login logs `Kidde rejected the login (N in a row)` with Kidde's status and the collector **backs off** before trying again: 60 seconds, doubling per rejection up to an hour, so a wrong password cannot get the account throttled or locked. Any 4xx but a 408 counts as a rejection (a 423 or 429 means Kidde has locked or throttled the account), and so does a login whose session Kidde refuses straight away. A restart retries straight away. An outage (a 5xx or no answer) is retried every cycle.
 - The collector logs in once and caches the session cookie in `output/`; a `403` clears it and forces a clean re-login on the next cycle. An occasional 403 → re-auth is normal, not an error.
 - An unreadable cookie file (truncated by a crash or a full disk) is logged as `Cookie cache … is unreadable`, deleted, and replaced by a fresh login in the same cycle. There is nothing to clean up by hand.
+- `Session cookie not saved` means the collector cannot write `output/`. It keeps the session in memory and goes on writing readings, but the container reports unhealthy, because the health heartbeat lives in the same directory. Give the directory to uid 1000.
 
 ## A device shows offline / stopped reporting measurements
 
-Kidde keeps unresponsive devices in the account and returns their **frozen last-known readings** with `lost` / `offline` / `contact_lost` set. By default (`KIDDE_COLLECTOR_SKIP_OFFLINE_MEASUREMENTS=true`) the collector writes **only a liveness point** for those — `online=false` plus identity/status fields — and no environmental measurements, so the trends gap out instead of drawing misleading flat lines.
+Kidde keeps unresponsive devices in the account and returns their **frozen last-known readings** with `lost` / `offline` / `contact_lost` set. By default (`KIDDE_COLLECTOR_SKIP_OFFLINE_MEASUREMENTS=true`) the collector writes **only a liveness point** for those — `online=false` plus identity/status fields — and no environmental measurements or alarm states, so the trends gap out instead of drawing misleading flat lines.
 
 - To bring a device back: reset it in the Kidde app (offline detectors usually need a physical reset).
 - To record the frozen readings anyway, set `KIDDE_COLLECTOR_SKIP_OFFLINE_MEASUREMENTS=false`.
@@ -61,11 +63,13 @@ To recover, write the field to a new measurement (`KIDDE_COLLECTOR_MEASUREMENT_D
 
 ## "Device … not written: malformed record"
 
-A device record from Kidde was missing an identity field (`id`, `serial_number`, `location_id` or `label`). That one device is skipped; every other device is still written, and the cycle is not counted as landed, so the container reports unhealthy until Kidde returns a complete record.
+A device record from Kidde was missing an identity field (`serial_number`, `location_id` or `label`) or held a value InfluxDB cannot store. That one device is skipped; every other device is still written, and the cycle is not counted as landed, so the container reports unhealthy until Kidde returns a complete record.
+
+The same holds for `Skipping a Kidde device record with no usable id`, for `Kidde sent two different device records with id N` (the first is written), and for `Devices of location N not fetched` or `Kidde refused the devices of location N` (the other locations are written).
 
 ## Nothing works and I want to see the raw API
 
-Set `KIDDE_COLLECTOR_WRITE_API_DATA=true` to append each cycle's raw Kidde response to `output/api_data_<date>.jsonl` (one JSON object per line), then inspect it. Turn it back off when done — it's off by default.
+Set `KIDDE_COLLECTOR_WRITE_API_DATA=true` to append each cycle's raw Kidde response to `output/api_data_<date>.jsonl` (one JSON object per line, readable by the collector's user only), then inspect it. Turn it back off when done — it's off by default.
 
 ## Still stuck?
 

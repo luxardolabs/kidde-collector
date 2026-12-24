@@ -37,9 +37,9 @@ These environment variables MUST be set for the application to run:
 
 Kidde keeps unresponsive devices in the account and returns their **frozen last-known readings** with `lost` / `offline` / `contact_lost` set true and a stale `last_seen`. Writing those every cycle would draw misleading static lines on the dashboards.
 
-Every device always gets an **`online`** field (true when none of the offline flags are set). With `KIDDE_COLLECTOR_SKIP_OFFLINE_MEASUREMENTS=true` (default), an offline device writes **only a liveness point** — `online` plus the identity/status fields (`last_seen`, `lost`, `offline`, `contact_lost`, `battery_state`) — and **no environmental measurements**, so its trends gap out while it still shows up as offline. Set to `false` to write the frozen readings for offline devices too (the pre-existing behavior).
+Every device always gets an **`online`** field (true when none of the offline flags are set). With `KIDDE_COLLECTOR_SKIP_OFFLINE_MEASUREMENTS=true` (default), an offline device writes **only a liveness point** — `online` plus the identity/status fields (`last_seen`, `lost`, `offline`, `contact_lost`, `battery_state`) — and **no environmental measurements or alarm states**, so its trends gap out while it still shows up as offline. Set to `false` to write the frozen readings for offline devices too.
 
-The collector authenticates once with a cookie session, persists the cookies to the output dir, and reuses them across restarts; a `403` clears them and forces re-auth.
+The collector authenticates once with a cookie session, persists the cookies to the output dir, and reuses them across restarts; a `401` or `403` clears them and forces re-auth.
 
 ## Polling & HTTP
 
@@ -51,23 +51,23 @@ The collector authenticates once with a cookie session, persists the cookies to 
 
 ## InfluxDB Configuration
 
-| Variable                             | Default                  | Description                                                   |
-| ------------------------------------ | ------------------------ | ------------------------------------------------------------- |
-| `KIDDE_COLLECTOR_INFLUXDB_URL`       | — (required)             | InfluxDB server URL (must start with `http://` / `https://`). |
-| `KIDDE_COLLECTOR_INFLUXDB_TOKEN`     | — (required)             | InfluxDB auth token.                                          |
-| `KIDDE_COLLECTOR_INFLUXDB_ORG`       | — (required)             | InfluxDB organization.                                        |
-| `KIDDE_COLLECTOR_INFLUXDB_BUCKET`    | — (required)             | Target bucket.                                                |
-| `KIDDE_COLLECTOR_MEASUREMENT_DEVICE` | `kidde_collector_device` | Measurement name for device metrics.                          |
+| Variable                             | Default                  | Description                                                                                                                    |
+| ------------------------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `KIDDE_COLLECTOR_INFLUXDB_URL`       | — (required)             | InfluxDB server URL: `http(s)://host:port`, the API address, not a web UI page. Percent-encode `/`, `?` and `#` in a password. |
+| `KIDDE_COLLECTOR_INFLUXDB_TOKEN`     | — (required)             | InfluxDB auth token.                                                                                                           |
+| `KIDDE_COLLECTOR_INFLUXDB_ORG`       | — (required)             | InfluxDB organization.                                                                                                         |
+| `KIDDE_COLLECTOR_INFLUXDB_BUCKET`    | — (required)             | Target bucket.                                                                                                                 |
+| `KIDDE_COLLECTOR_MEASUREMENT_DEVICE` | `kidde_collector_device` | Measurement name for device metrics.                                                                                           |
 
 Writes use the asyncio-native `InfluxDBClientAsync` (fleet ingestion standard): one client per process, and each poll cycle's points are handed to a single awaited batch write — no background flush thread, nothing to flush on shutdown. This v2 write path works against InfluxDB 2.x and 3.x alike.
 
 ## Output / Capture
 
-| Variable                         | Default  | Description                                                                                        |
-| -------------------------------- | -------- | -------------------------------------------------------------------------------------------------- |
-| `KIDDE_COLLECTOR_WRITE_API_DATA` | `false`  | Append each cycle's raw API response to `output/api_data_<date>.jsonl` (one JSON object per line). |
-| `KIDDE_COLLECTOR_EXPORT_FOLDER`  | `output` | Directory for raw captures (bind-mounted).                                                         |
-| `KIDDE_COLLECTOR_COOKIES_DIR`    | `output` | Directory for the persisted session cookie file.                                                   |
+| Variable                         | Default  | Description                                                                                                   |
+| -------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------- |
+| `KIDDE_COLLECTOR_WRITE_API_DATA` | `false`  | Append each cycle's raw API response to `output/api_data_<date>.jsonl` (one JSON object per line, mode 0600). |
+| `KIDDE_COLLECTOR_EXPORT_FOLDER`  | `output` | Directory for raw captures (bind-mounted).                                                                    |
+| `KIDDE_COLLECTOR_COOKIES_DIR`    | `output` | Directory for the persisted session cookie file.                                                              |
 
 ## Logging
 

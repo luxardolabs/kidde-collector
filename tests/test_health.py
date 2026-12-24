@@ -4,45 +4,46 @@ import time
 
 import pytest
 
+from app.core import config
+
 health = importlib.import_module("app.health.check")
 
 
-class TestIntEnv:
-    def test_default_when_unset(self, monkeypatch):
-        monkeypatch.delenv("KIDDE_TEST_AGE", raising=False)
-        assert health._int_env("KIDDE_TEST_AGE", 300, 30, 3600) == 300
+@pytest.fixture
+def max_age(monkeypatch):
+    """The check's allowed age for the given environment, with both modules re-read."""
 
-    def test_valid_value(self, monkeypatch):
-        monkeypatch.setenv("KIDDE_TEST_AGE", "120")
-        assert health._int_env("KIDDE_TEST_AGE", 300, 30, 3600) == 120
+    def read(**env):
+        for name in ("HEALTH_CHECK_MAX_AGE", "FETCH_INTERVAL_SECONDS"):
+            monkeypatch.delenv(f"KIDDE_COLLECTOR_{name}", raising=False)
+        for name, value in env.items():
+            monkeypatch.setenv(f"KIDDE_COLLECTOR_{name}", value)
+        importlib.reload(config)
+        return importlib.reload(health).MAX_AGE_SECONDS
 
-    def test_clamped_to_bounds(self, monkeypatch):
-        monkeypatch.setenv("KIDDE_TEST_AGE", "999999")
-        assert health._int_env("KIDDE_TEST_AGE", 300, 30, 3600) == 3600
-        monkeypatch.setenv("KIDDE_TEST_AGE", "1")
-        assert health._int_env("KIDDE_TEST_AGE", 300, 30, 3600) == 30
-
-    def test_non_numeric_falls_back_no_raise(self, monkeypatch):
-        monkeypatch.setenv("KIDDE_TEST_AGE", "not-a-number")
-        assert health._int_env("KIDDE_TEST_AGE", 300, 30, 3600) == 300
+    yield read
+    monkeypatch.undo()
+    importlib.reload(config)
+    importlib.reload(health)
 
 
 class TestMaxAge:
-    def test_never_shorter_than_three_poll_intervals(self, monkeypatch):
+    def test_never_shorter_than_three_poll_intervals(self, max_age):
         """A 15-minute poll must not fail a working collector against the 300s default."""
-        monkeypatch.setenv("KIDDE_COLLECTOR_HEALTH_CHECK_MAX_AGE", "300")
-        monkeypatch.setenv("KIDDE_COLLECTOR_FETCH_INTERVAL_SECONDS", "900")
-        reloaded = importlib.reload(health)
-        try:
-            assert reloaded.MAX_AGE_SECONDS == 2700
-        finally:
-            monkeypatch.delenv("KIDDE_COLLECTOR_FETCH_INTERVAL_SECONDS")
-            importlib.reload(health)
+        assert max_age(HEALTH_CHECK_MAX_AGE="300", FETCH_INTERVAL_SECONDS="900") == 2700
 
-    def test_default_is_the_configured_max_age(self, monkeypatch):
-        monkeypatch.delenv("KIDDE_COLLECTOR_HEALTH_CHECK_MAX_AGE", raising=False)
-        monkeypatch.delenv("KIDDE_COLLECTOR_FETCH_INTERVAL_SECONDS", raising=False)
-        assert importlib.reload(health).MAX_AGE_SECONDS == 300
+    def test_default_is_the_configured_max_age(self, max_age):
+        assert max_age() == 300
+
+    def test_a_valid_max_age_is_used(self, max_age):
+        assert max_age(HEALTH_CHECK_MAX_AGE="1200") == 1200
+
+    @pytest.mark.parametrize("value", ["999999", "1", "not-a-number"])
+    @pytest.mark.parametrize("name", ["HEALTH_CHECK_MAX_AGE", "FETCH_INTERVAL_SECONDS"])
+    def test_an_unusable_setting_falls_back_as_the_collector_does(
+        self, max_age, name, value
+    ):
+        assert max_age(**{name: value}) == 300
 
 
 class TestHeartbeat:

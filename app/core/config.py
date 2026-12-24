@@ -7,6 +7,7 @@ bundled dev/demo stacks use the committed, non-secret ``.env.demo``.
 
 import logging
 import os
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -37,13 +38,34 @@ def flush_warnings() -> None:
 
 
 def redact_url(url: str | None) -> str | None:
-    """The URL with any ``user:password@`` credentials replaced, safe to log."""
+    """The URL with any ``user:password@`` credentials replaced, safe to log.
+
+    By text, not by parsing: a mistyped URL (no scheme, or a ``/``, ``?`` or ``#`` in the
+    password) parses with its credentials outside the host part. Everything between the
+    scheme and the last ``@`` is masked.
+    """
     if not url:
         return url
-    parts = urlsplit(url)
-    if "@" not in parts.netloc:
-        return url
-    return parts._replace(netloc="***@" + parts.netloc.rsplit("@", 1)[1]).geturl()
+    return re.sub(r"^([A-Za-z][A-Za-z0-9+.-]*://)?.*@", r"\1***@", url, flags=re.DOTALL)
+
+
+def is_http_url(url: str) -> bool:
+    """Whether the URL is http(s) with a host and a valid port, and no ``@`` past the host.
+
+    An ``@`` in the path, query or fragment is a password holding a ``/``, ``?`` or ``#``:
+    the host is then part of the credentials, and any client error would print them.
+    """
+    try:
+        parts = urlsplit(url)
+        # .port raises ValueError on a port that is no number.
+        well_formed = bool(parts.hostname) and parts.port != 0
+    except ValueError:
+        return False
+    return (
+        well_formed
+        and parts.scheme in ("http", "https")
+        and "@" not in parts.path + parts.query + parts.fragment
+    )
 
 
 class ConfigValidator:
@@ -170,6 +192,10 @@ REQUEST_TIMEOUT = get_env_int(
 CONNECTION_TIMEOUT = get_env_int(
     "KIDDE_COLLECTOR_CONNECTION_TIMEOUT", 5, min_val=1, max_val=60
 )
+
+# How long a cycle in progress may run on after SIGTERM: half of Docker's default 10-second
+# stop timeout, so the process still closes its connections before it would be killed.
+SHUTDOWN_GRACE_SECONDS = 5
 
 # Whether to also fetch per-location events (off by default)
 GET_EVENTS = get_env_bool("KIDDE_COLLECTOR_GET_EVENTS", False)

@@ -37,7 +37,7 @@ Required: `KIDDE_COLLECTOR_KIDDE_USERNAME`, `_KIDDE_PASSWORD`, `_INFLUXDB_URL`, 
 
 ## Option A — `docker run`
 
-Simplest single-container deploy against an InfluxDB you already run. The collector runs as uid 1000 and must own its data directory, or it cannot save its session cookie and every cycle fails:
+Simplest single-container deploy against an InfluxDB you already run. The collector runs as uid 1000 and must own its data directory, or it can save neither its session cookie nor its health heartbeat, and the container reports unhealthy:
 
 ```bash
 mkdir -p output && sudo chown 1000:1000 output

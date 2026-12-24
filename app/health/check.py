@@ -9,6 +9,8 @@ for hours as healthy, and a deploy's smoke probe passed a build that could not l
 
 The allowed age is KIDDE_COLLECTOR_HEALTH_CHECK_MAX_AGE, and never less than three poll
 intervals, so a long KIDDE_COLLECTOR_FETCH_INTERVAL_SECONDS cannot fail a working collector.
+Both are app.core.config's parsed values, so the check judges the interval the collector polls
+at: an out-of-range setting falls back to the same default in both.
 
 Exit 0 = healthy, 1 = unhealthy.
 """
@@ -19,23 +21,15 @@ import sys
 from datetime import timedelta
 from pathlib import Path
 
-from app.core.config import HEARTBEAT_FILENAME
-
-
-def _int_env(key: str, default: int, lo: int, hi: int) -> int:
-    """Parse a bounded int from the env, falling back to the default (never raises)."""
-    try:
-        value = int(os.getenv(key, str(default)))
-    except TypeError, ValueError:
-        return default
-    return max(lo, min(hi, value))
-
-
-MAX_AGE_SECONDS = max(
-    _int_env("KIDDE_COLLECTOR_HEALTH_CHECK_MAX_AGE", 300, 30, 3600),
-    3 * _int_env("KIDDE_COLLECTOR_FETCH_INTERVAL_SECONDS", 60, 10, 3600),
+from app.core.config import (
+    EXPORT_FOLDER,
+    FETCH_INTERVAL_SECONDS,
+    HEALTH_CHECK_MAX_AGE,
+    HEARTBEAT_FILENAME,
 )
-OUTPUT_DIR = os.getenv("KIDDE_COLLECTOR_EXPORT_FOLDER", "output")
+
+MAX_AGE_SECONDS = max(HEALTH_CHECK_MAX_AGE, 3 * FETCH_INTERVAL_SECONDS)
+OUTPUT_DIR = EXPORT_FOLDER
 
 
 def check_heartbeat() -> tuple[bool, str]:

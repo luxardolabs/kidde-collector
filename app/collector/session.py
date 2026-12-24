@@ -1,8 +1,10 @@
 """Kidde session management — cookie persistence + client creation.
 
 The Kidde API is cookie-session based: log in once, persist the cookies to the
-bind-mounted output dir, and reuse them across restarts. On a 401/403 (expired/invalid
-session) the poller drops the cookie file so the next cycle re-authenticates.
+bind-mounted output dir, and reuse them across restarts. The process keeps them in memory
+too, so an output dir it cannot write costs the reuse across restarts, never a login per
+cycle. On a 401/403 (expired/invalid session) the poller drops both copies so the next cycle
+re-authenticates.
 """
 
 import asyncio
@@ -30,6 +32,10 @@ class KiddeSession:
         self.cookies_file_path = config.COOKIES_DIR / "cookies.json"
         config.COOKIES_DIR.mkdir(parents=True, exist_ok=True)
         self._http: aiohttp.ClientSession | None = None
+        self._cookies: dict[str, str] | None = None
+        # The file speaks for the previous process only: once its cookies are refused it is
+        # never read again, even when it could not be deleted.
+        self._file_usable = True
         logger.info("KiddeSession initialized (cookies: %s)", self.cookies_file_path)
 
     async def connect(self) -> None:
@@ -60,10 +66,11 @@ class KiddeSession:
                 "KiddeSession.connect() must be called before get_client()"
             )
         try:
-            cookies = await self.load_cookies()
-            if cookies:
-                logger.debug("Loaded cached cookies for KiddeClient")
-                return KiddeClient(self._http, cookies)
+            if self._cookies is None and self._file_usable:
+                self._cookies = await self.load_cookies()
+            if self._cookies:
+                logger.debug("Reusing cached cookies for KiddeClient")
+                return KiddeClient(self._http, self._cookies)
 
             logger.debug("No cached cookies, logging in to Kidde")
             if not config.KIDDE_USERNAME or not config.KIDDE_PASSWORD:
@@ -76,7 +83,19 @@ class KiddeSession:
                 raise KiddeLoginRejectedError(
                     str(rejected) or "Kidde rejected the configured credentials"
                 ) from rejected
-            await self.save_cookies(client.cookies)
+            self._cookies = client.cookies
+            # swallowed-exceptions: the session works from memory; only its reuse after a
+            # restart is lost. Failing the cycle here would repeat the login every
+            # cycle. (added 2026-12-24)
+            try:
+                await self.save_cookies(client.cookies)
+            except OSError as e:
+                logger.warning(
+                    "Session cookie not saved to %s (%s): this process keeps it in "
+                    "memory and a restart logs in again",
+                    self.cookies_file_path,
+                    e,
+                )
             logger.debug("KiddeClient authenticated successfully")
             return client
         except KiddeLoginRejectedError:
@@ -145,13 +164,15 @@ class KiddeSession:
         tmp.replace(self.cookies_file_path)
 
     def invalidate(self) -> None:
-        """Drop the cached cookie file so the next cycle re-authenticates."""
+        """Drop the cached cookies, memory and file, so the next login replaces them."""
+        self._cookies = None
+        self._file_usable = False
         try:
             self.cookies_file_path.unlink(missing_ok=True)
-            logger.info("Cleared cached Kidde cookies; will re-login next cycle")
+            logger.info("Cleared cached Kidde cookies; the next cycle logs in again")
         # swallowed-exceptions: best-effort cleanup. Failing to delete a cached cookie file
-        # (read-only mount, permissions) must not abort the re-auth path it exists to enable
-        # — the next login simply overwrites it. Recorded at error level with its
-        # traceback. Still true at 9a8787fde0. (added 2026-09-05) (reviewed 2026-12-20)
-        except Exception as e:
+        # (read-only mount, permissions) must not abort the re-auth path it exists to enable:
+        # this process does not read the file again. Recorded at error level with its
+        # traceback. (added 2026-12-24)
+        except OSError as e:
             logger.exception("Failed to clear cookies file: %s", e)

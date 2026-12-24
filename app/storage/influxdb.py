@@ -56,6 +56,18 @@ def _age_seconds(timestamp: Any) -> float | None:
         return None
 
 
+def _require_writable(point: Point) -> None:
+    """Raise ValueError if line protocol cannot carry the point.
+
+    One such point makes the client, or the server, refuse the whole cycle's batch.
+    """
+    for name in point._fields:
+        if not name or name.endswith("\\"):
+            raise ValueError("a field name is empty or ends in a backslash")
+    # Raises on a value of an unsupported type, and on text that has no UTF-8 form.
+    point.to_line_protocol().encode()
+
+
 class InfluxDBStorage:
     """Async InfluxDB writer. Validate in ``__init__``, open in ``connect()``."""
 
@@ -70,8 +82,11 @@ class InfluxDBStorage:
             raise ValueError(
                 "Missing required InfluxDB parameter (url/token/org/bucket)"
             )
-        if not url.startswith(("http://", "https://")):
-            raise ValueError(f"Invalid InfluxDB URL format: {url}")
+        if not config.is_http_url(url):
+            raise ValueError(
+                f"Invalid InfluxDB URL format: {config.redact_url(url)}. It must be "
+                "http(s)://host:port, with any /, ? or # in a password percent-encoded"
+            )
 
         self.url: str = url
         self.token: str = token
@@ -144,21 +159,25 @@ class InfluxDBStorage:
         proof); an account with no devices has nothing to write and counts as reached. A
         malformed device record costs that device alone: the others are still written, and
         the cycle reports not-landed so a detector cannot go unwritten behind a green check.
+        An incomplete dataset is written and reported not-landed for the same reason.
         """
         if not data.devices:
             logger.debug("No devices in dataset; nothing to write")
-            return True
+            return data.complete
 
         points: list[Point] = []
         skipped = 0
         for device_id, device in data.devices.items():
             try:
                 location = data.locations.get(device["location_id"], {})
-                points.extend(self._device_points(device, location.get("label", "")))
+                device_points = self._device_points(device, location.get("label", ""))
+                for point in device_points:
+                    _require_writable(point)
+                points.extend(device_points)
             # swallowed-exceptions: one malformed record (an API change, a new device type
             # without a serial) is logged and skipped so the other detectors are still
             # written; the False return keeps the heartbeat from vouching for the cycle. (added 2026-10-22)
-            except (KeyError, TypeError, ValueError) as e:
+            except (ArithmeticError, KeyError, TypeError, ValueError) as e:
                 skipped += 1
                 logger.exception(
                     "Device %s not written: malformed record (%s: %s)",
@@ -166,7 +185,8 @@ class InfluxDBStorage:
                     type(e).__name__,
                     e,
                 )
-        return await self._write(points) and not skipped
+        landed = await self._write(points)
+        return landed and data.complete and not skipped
 
     async def _write(self, points: list[Point]) -> bool:
         """Write the cycle's points in a single awaited request; return whether they landed.
@@ -175,6 +195,9 @@ class InfluxDBStorage:
         where earlier writes stored a number) by dropping every LINE that carries the field,
         a detector's smoke_alarm and online with it, and keeps the stored type, so the drop
         repeats each cycle. The heartbeat is touched only for a cycle that fully landed.
+
+        Nor is a 2xx other than InfluxDB's own 204 (or 201), for which the client returns
+        False: InfluxDB's web UI and a sign-in proxy answer 200 to a write they discard.
         """
         if self.write_api is None:
             return False
@@ -184,7 +207,16 @@ class InfluxDBStorage:
             if logger.isEnabledFor(logging.DEBUG):
                 for point in points:
                     logger.debug("Writing point: %s", point.to_line_protocol())
-            await self.write_api.write(bucket=self.bucket, org=self.org, record=points)
+            if not await self.write_api.write(
+                bucket=self.bucket, org=self.org, record=points
+            ):
+                logger.error(
+                    "InfluxDB did not acknowledge the write, so nothing was stored: %s "
+                    "answered like a web page. KIDDE_COLLECTOR_INFLUXDB_URL must be the "
+                    "server's API address, not a page of its web UI or a sign-in proxy.",
+                    config.redact_url(self.url),
+                )
+                return False
             logger.debug("Wrote %d points to InfluxDB", len(points))
         except InfluxDBError as e:
             self._log_write_error(e, points)
