@@ -6,6 +6,7 @@ This is the internal record: what changed, why, the issue IDs it closed, and any
 
 | Version                                   | Notes                                                                                                    |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| [2026.12.1](app/change_logs/2026.12.1.md) | Audit fixes: no lost readings behind a healthy container, clean InfluxDB error lines, guards to 0.390.0  |
 | [2026.12.0](app/change_logs/2026.12.0.md) | 11 HIGH OS CVEs cleared, compose logs capped, guards to 0.389.0                                          |
 | [2026.11.2](app/change_logs/2026.11.2.md) | Demo emulator matches a real account, guards to 0.368.0, coverage back over its floor                    |
 | [2026.11.1](app/change_logs/2026.11.1.md) | Dev stack on the dev host with its own InfluxDB + Grafana, include-list build context, guards to 0.367.0 |
