@@ -1,10 +1,10 @@
-"""An InfluxDB write failure is logged with InfluxDB's own message, in JSON and text lines.
+"""An InfluxDB failure is logged with InfluxDB's own message, in JSON and text lines.
 
-A real rejection from InfluxDBClientAsync raises an ApiException whose `.response` wraps
-the live aiohttp ClientResponse, an object graph holding a reference cycle. The operator
-needs the status and InfluxDB's message on the `InfluxDB write failed: %s` and
-`Error writing to InfluxDB: %s` lines, so the logging module must write such an exception
-as its text: only a validation error's input is withheld, and none is involved here.
+A real rejection from InfluxDBClientAsync raises an ApiException whose text is the status,
+every response header and the raw body. The operator needs the status and InfluxDB's reason;
+a proxy's cookie and the rejected line, which holds a detector's label and serial number,
+stay out of the log. The exception's `.response` wraps the live aiohttp ClientResponse, an
+object graph holding a reference cycle, which the logging module must write as text.
 """
 
 import asyncio
@@ -19,8 +19,9 @@ from influxdb_client import Point
 from influxdb_client.client.exceptions import InfluxDBError
 from influxdb_client.client.influxdb_client_async import InfluxDBClientAsync
 
+from app.core import config
 from app.core.logging_config import JsonFormatter, TextFormatter
-from app.storage.influxdb import InfluxDBStorage
+from app.storage.influxdb import InfluxDBStorage, _response_error_text
 
 INFLUX_MESSAGE = "unable to parse 'kidde_collector_device x=': missing field value"
 
@@ -30,15 +31,23 @@ CONFLICT_MESSAGE = (
     '"kidde_collector_device" is type float, already exists as type boolean dropped=1'
 )
 PROXY_COOKIE = "proxy-session-value"
+PAGE_TEXT = "signed in as someone"
+JSON_LINES = JsonFormatter(service="kidde-collector", version="t")
 
 
 class _Influx400(BaseHTTPRequestHandler):
     status = 400
     message = INFLUX_MESSAGE
 
+    def body(self) -> bytes:
+        return json.dumps({"code": "invalid", "message": self.message}).encode()
+
     def do_POST(self) -> None:
         self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        body = json.dumps({"code": "invalid", "message": self.message}).encode()
+        self.do_GET()
+
+    def do_GET(self) -> None:
+        body = self.body()
         self.send_response(self.status)
         self.send_header("Set-Cookie", f"proxy={PROXY_COOKIE}")
         self.send_header("Content-Type", "application/json")
@@ -53,6 +62,15 @@ class _Influx400(BaseHTTPRequestHandler):
 class _Influx422(_Influx400):
     status = 422
     message = CONFLICT_MESSAGE
+
+
+class _Proxy502(_Influx400):
+    """A proxy in front of InfluxDB answers with a page of its own, not InfluxDB's JSON."""
+
+    status = 502
+
+    def body(self) -> bytes:
+        return f"<html>{PAGE_TEXT}</html>".encode()
 
 
 @pytest.fixture
@@ -119,6 +137,78 @@ def test_influx_write_failure_line_keeps_influxdbs_message(
     )
     assert "withheld" not in line, line
     assert "missing field value" in line, line
+    assert "400" in line, line
+    assert "kidde_collector_device x=" not in line, line  # the rejected line itself
+    assert PROXY_COOKIE not in line, line
+
+
+@pytest.mark.parametrize("influx_url", [_Proxy502], indirect=True)
+def test_a_proxys_page_is_logged_by_its_status_alone(influx_url: str) -> None:
+    line = _while_client_open(
+        influx_url,
+        lambda err: _formatted(
+            JSON_LINES, lambda: InfluxDBStorage._log_write_error(err, [])
+        ),
+    )
+    assert json.loads(line)["message"] == "InfluxDB write failed: 502 Bad Gateway"
+
+
+@pytest.mark.parametrize(
+    ("message", "logged"),
+    [
+        (
+            "unable to parse 'm,label=Kid\\'s\\ Room x=': missing field value",
+            "unable to parse '...': missing field value",
+        ),
+        (
+            "unable to parse 'm,label=A x=': bad\nunable to parse 'm,label=B x=': bad",
+            "unable to parse '...': bad",
+        ),
+        ("unable to parse 'm,label=Hall x=", "unable to parse '...'"),
+        ("points beyond retention policy dropped=1",) * 2,
+    ],
+    ids=["quote-in-label", "several-lines", "cut-short", "nothing-quoted"],
+)
+def test_the_rejected_lines_are_cut_from_influxdbs_message(
+    message: str, logged: str
+) -> None:
+    class _Response:
+        status, reason = 400, "Bad Request"
+        data = json.dumps({"message": message}).encode()
+
+        def getheaders(self) -> dict[str, str]:
+            return {}
+
+        def getheader(self, _name: str, default: str | None = None) -> str | None:
+            return default
+
+    assert (
+        _response_error_text(InfluxDBError(response=_Response()))
+        == f"400 Bad Request: {logged}"
+    )
+
+
+def test_an_error_with_no_response_is_logged_by_its_message() -> None:
+    assert _response_error_text(InfluxDBError(message="no route")) == "no route"
+
+
+@pytest.mark.parametrize("influx_url", [_Proxy502], indirect=True)
+def test_a_refused_startup_ping_logs_no_response_header_or_body(
+    influx_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(config, "INFLUXDB_URL", influx_url)
+    monkeypatch.setattr(config, "INFLUXDB_TOKEN", "t")
+    monkeypatch.setattr(config, "INFLUXDB_ORG", "o")
+    monkeypatch.setattr(config, "INFLUXDB_BUCKET", "b")
+
+    def connect() -> None:
+        with pytest.raises(SystemExit):
+            asyncio.run(InfluxDBStorage().connect())
+
+    line = _formatted(JSON_LINES, connect)
+    assert "502 Bad Gateway" in line, line
+    assert PROXY_COOKIE not in line, line
+    assert PAGE_TEXT not in line, line
 
 
 @pytest.mark.parametrize("influx_url", [_Influx422], indirect=True)

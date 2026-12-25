@@ -152,6 +152,8 @@ class FakeResponse:
     Retry-After, so a bare status object raises AttributeError inside the constructor.
     """
 
+    reason = "Test Reason"
+
     def __init__(self, status, data=None):
         self.status = status
         self.data = data or b'{"message": "test error"}'

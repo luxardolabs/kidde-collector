@@ -55,6 +55,8 @@ Temperature is stored as Kidde reports it (°F). Converting only the value break
 
 The collector logs actionable guidance on 401 (bad token) and 404 (bad org/bucket) and keeps retrying. Fix `KIDDE_COLLECTOR_INFLUXDB_TOKEN` / `_ORG` / `_BUCKET` in your env file and restart.
 
+Any other refusal is logged as `InfluxDB write failed: <status> <reason>: <InfluxDB's message>`. A line InfluxDB could not parse is shown as `'...'`, because it holds the detector's label and serial number, and response headers are never logged. To see the lines being written, set `KIDDE_COLLECTOR_LOG_LEVEL=DEBUG`; those logs hold labels and serial numbers, so remove them before sharing.
+
 ## "InfluxDB rejected whole points on a field type conflict" / the container is unhealthy
 
 InfluxDB stores each field with the type of its first write. If Kidde later sends that field as a different type (a boolean where a number was stored, or text), InfluxDB answers `422` and drops **every line** carrying it, so those detectors, alarm fields included, are not written. The collector logs the field name at ERROR and does not count the cycle as landed, so the container reports unhealthy while any detector goes unwritten.

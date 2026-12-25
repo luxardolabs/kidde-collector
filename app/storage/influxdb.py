@@ -30,6 +30,9 @@ from app.core import config
 
 logger = logging.getLogger(__name__)
 
+# From the first quote to the last, or to the end of a message that was cut short.
+_QUOTED_LINES = re.compile(r"'(?:.*'|.*)", re.DOTALL)
+
 
 def _age_seconds(timestamp: Any) -> float | None:
     """Seconds since an ISO-8601 timestamp, or None if unparseable.
@@ -54,6 +57,24 @@ def _age_seconds(timestamp: Any) -> float | None:
     # Still true at 9a8787fde0. (added 2026-09-05) (reviewed 2026-12-20)
     except ValueError, TypeError, AttributeError:
         return None
+
+
+def _response_error_text(error: InfluxDBError) -> str:
+    """The status, the reason and InfluxDB's own message of a failed request.
+
+    Never the error's text, which holds every response header (a proxy's cookie) and the raw
+    body. InfluxDB's message quotes a line it cannot parse, and that line holds a detector's
+    label and serial number, so the quoted part is cut and the reason after it kept. A body
+    that is not InfluxDB's JSON (a proxy's page) is left out.
+    """
+    response = getattr(error, "response", None)
+    if response is None:
+        return str(error.message)
+    text = f"{response.status} {response.reason or ''}".rstrip()
+    message = error.message
+    if not isinstance(message, str) or message in (response.data, response.reason):
+        return text
+    return f"{text}: {_QUOTED_LINES.sub("'...'", message)}"
 
 
 def _require_writable(point: Point) -> None:
@@ -102,8 +123,12 @@ class InfluxDBStorage:
         self.client = InfluxDBClientAsync(
             url=self.url, token=self.token, org=self.org, enable_gzip=True
         )
+        answer = "not healthy"
         try:
             healthy = await self.client.ping()
+        except InfluxDBError as e:
+            healthy = False
+            answer = _response_error_text(e)
         except Exception as e:
             await self._close_client()
             # One record, traceback attached: a multi-line banner is six separate JSON lines.
@@ -119,7 +144,10 @@ class InfluxDBStorage:
         if not healthy:
             await self._close_client()
             logger.error(
-                "InfluxDB health check failed at %s", config.redact_url(self.url)
+                "InfluxDB health check failed: %s answered %s. Verify the URL is the "
+                "InfluxDB server's own address and that it is healthy.",
+                config.redact_url(self.url),
+                answer,
             )
             raise SystemExit(1)
 
@@ -232,7 +260,7 @@ class InfluxDBStorage:
         """Log an InfluxDB write failure with actionable guidance.
 
         A field type conflict is logged by the names of the written fields InfluxDB's message
-        mentions, never by its text: the error's text holds the response's headers too.
+        mentions; any other failure by ``_response_error_text``, never by the error's own text.
         """
         status = getattr(getattr(error, "response", None), "status", None)
         conflicting = sorted(
@@ -259,7 +287,7 @@ class InfluxDBStorage:
                 ", ".join(conflicting),
             )
         else:
-            logger.error("InfluxDB write failed: %s", error)
+            logger.error("InfluxDB write failed: %s", _response_error_text(error))
 
     async def close(self) -> None:
         """Release the aiohttp session on shutdown (no background buffer to flush)."""
