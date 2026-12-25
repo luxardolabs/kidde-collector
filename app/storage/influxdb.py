@@ -65,7 +65,8 @@ def _response_error_text(error: InfluxDBError) -> str:
     Never the error's text, which holds every response header (a proxy's cookie) and the raw
     body. InfluxDB's message quotes a line it cannot parse, and that line holds a detector's
     label and serial number, so the quoted part is cut and the reason after it kept. A body
-    that is not InfluxDB's JSON (a proxy's page) is left out.
+    that is not InfluxDB's JSON (a proxy's page) is left out. A gateway can quote the request's
+    Authorization header back, so the token is masked.
     """
     response = getattr(error, "response", None)
     if response is None:
@@ -74,7 +75,10 @@ def _response_error_text(error: InfluxDBError) -> str:
     message = error.message
     if not isinstance(message, str) or message in (response.data, response.reason):
         return text
-    return f"{text}: {_QUOTED_LINES.sub("'...'", message)}"
+    message = _QUOTED_LINES.sub("'...'", message)
+    if config.INFLUXDB_TOKEN:
+        message = message.replace(config.INFLUXDB_TOKEN, "****")
+    return f"{text}: {message}"
 
 
 def _require_writable(point: Point) -> None:

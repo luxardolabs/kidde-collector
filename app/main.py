@@ -71,10 +71,21 @@ async def main() -> None:
 
     storage = InfluxDBStorage()
     await storage.connect()
-    session = KiddeSession()
-    await session.connect()
-    collector = KiddeCollector(session, storage)
+    try:
+        session = KiddeSession()
+        try:
+            await session.connect()
+            await _poll_until_signalled(KiddeCollector(session, storage))
+        finally:
+            logger.info("Performing cleanup...")
+            await session.close()
+    finally:
+        await storage.close()
+        logger.info("Kidde Collector shutdown complete")
 
+
+async def _poll_until_signalled(collector: KiddeCollector) -> None:
+    """Run the poll loop until SIGTERM or SIGINT."""
     shutdown_event = asyncio.Event()
 
     def _handle_signal(signum: int) -> None:
@@ -89,14 +100,8 @@ async def main() -> None:
         with contextlib.suppress(NotImplementedError):
             loop.add_signal_handler(sig, _handle_signal, sig)
 
-    try:
-        logger.info("Starting Kidde Collector poll loop")
-        await collector.run(shutdown_event)
-    finally:
-        logger.info("Performing cleanup...")
-        await session.close()
-        await storage.close()
-        logger.info("Kidde Collector shutdown complete")
+    logger.info("Starting Kidde Collector poll loop")
+    await collector.run(shutdown_event)
 
 
 if __name__ == "__main__":
@@ -112,8 +117,8 @@ if __name__ == "__main__":
             # stop timeout, and the clean stop would end as a kill.
             logging.shutdown()
             os._exit(0)
-    except ValueError as e:
-        # A configuration error (missing variable, malformed InfluxDB URL): say which, then exit
-        # 1. Without this record a bad URL exits silently.
+    except (OSError, RuntimeError, ValueError) as e:
+        # A configuration error (missing variable, malformed InfluxDB URL, a directory that
+        # cannot be created): say which as one log record, then exit 1.
         logger.exception("Startup aborted: %s", e)
         sys.exit(1)
