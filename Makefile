@@ -64,6 +64,8 @@ POETRY_SPEC := poetry$(if $(POETRY_VERSION),==$(POETRY_VERSION),)
 # Architecture guard (luxarch) — pinned; registry host comes from Makefile.local (see above).
 LUXARCH_REGISTRY ?=
 LUXARCH_VERSION  := 0.393.0
+# The image the guard recipes run and the land step asks. Empty without the registry.
+LUXARCH          = $(if $(LUXARCH_REGISTRY),$(LUXARCH_REGISTRY)/luxardolabs/luxarch:$(LUXARCH_VERSION))
 
 # Code-style + type standard (luxlint) — pinned; registry host comes from Makefile.local.
 # luxlint ships from the PRIVATE registry only (never GHCR), so the host stays out of this
@@ -82,6 +84,7 @@ LUXAUDIT_VERSION  := 0.25.0
 # Empty without the registry, never a hostless `/luxardolabs/…` ref: the image block's
 # require_scanner then refuses before anything is built or pushed.
 LUXAUDIT_IMAGE    := $(if $(LUXAUDIT_REGISTRY),$(LUXAUDIT_REGISTRY)/luxardolabs/luxaudit:$(LUXAUDIT_VERSION))
+LUXAUDIT          = $(LUXAUDIT_IMAGE)
 POETRY_RUN := docker run --rm -u $(REPO_UID):$(REPO_GID) -e HOME=/tmp -v $(CURDIR):/work -w /work python:3.14-slim sh -c
 POETRY_PIP := python -m venv /tmp/v && /tmp/v/bin/pip install -q --root-user-action=ignore $(POETRY_SPEC)
 
@@ -4865,7 +4868,7 @@ test-affected: ## The tests the change can reach (the land gate's test leg): mak
 arch: ## Architecture conformance via luxarch (pinned; reads .luxarch.toml). Needs LUXARCH_REGISTRY (Makefile.local).
 	@if [ -z "$(LUXARCH_REGISTRY)" ]; then \
 	  echo "luxarch: LUXARCH_REGISTRY unset (see Makefile.local.example) — skipping arch"; \
-	else $(GUARD_RUN) $(LUXARCH_REGISTRY)/luxardolabs/luxarch:$(LUXARCH_VERSION); fi
+	else $(GUARD_RUN) $(LUXARCH); fi
 
 audit: ## Dependency-vuln scan via luxaudit (pinned; poetry.lock vs live OSV+PyPA feed). Needs LUXAUDIT_REGISTRY (Makefile.local).
 	@if [ -z "$(LUXAUDIT_REGISTRY)" ]; then \
@@ -4984,7 +4987,7 @@ guard-upgrade:  ## Bump every guard pin to the published latest (prints what new
 honest: ## Honesty gate — fail if a guard family scanned nothing or the type leg is dishonest
 	@if [ -z "$(LUXARCH_REGISTRY)" ] || [ -z "$(LUXLINT_REGISTRY)" ]; then \
 	  echo "honest: guard registry unset (Makefile.local) — skipping"; exit 0; fi
-	@$(GUARD_RUN) $(LUXARCH_REGISTRY)/luxardolabs/luxarch:$(LUXARCH_VERSION) --assert-scans
+	@$(GUARD_RUN) $(LUXARCH) --assert-scans
 	@$(GUARD_RUN) $(LUXLINT_IMAGE) --preflight
 
 # THE fleet gate — byte-identical composition across every repo (repo.makefile_canonical).
@@ -5527,7 +5530,7 @@ land-gate: check ## The close-out gate (and the land queue's): make check with o
 
 plan: ## The full luxarch red board at once — phase-ordered, clustered by file (the worklist)
 	@if [ -z "$(LUXARCH_REGISTRY)" ]; then echo "luxarch: LUXARCH_REGISTRY unset — skipping"; exit 0; fi; \
-	$(GUARD_RUN) $(LUXARCH_REGISTRY)/luxardolabs/luxarch:$(LUXARCH_VERSION) --plan
+	$(GUARD_RUN) $(LUXARCH) --plan
 
 # Committed guard-status files: the fleet READS these instead of re-running every guard on
 # every repo (luxarch --doc FLEET-STATUS). They are guard-generated lockfiles, never
@@ -5546,7 +5549,7 @@ status: ## Regenerate the committed guard-status files (.lux*-status.json) — t
 	@set -e; export SHA=$$(git rev-parse HEAD) TS=$$(date -u +%FT%TZ); \
 	J=$$(mktemp); trap 'rm -f "$$J"' EXIT INT TERM; \
 	$(GUARD_RUN) $(LUXLINT_IMAGE) --json > "$$J" || true; $(STAMP) "$$J" .luxlint-status.json luxlint; \
-	$(GUARD_RUN) -e LUXARCH_STATUS_WRITE=1 $(LUXARCH_REGISTRY)/luxardolabs/luxarch:$(LUXARCH_VERSION) --json > "$$J" || true; $(STAMP) "$$J" .luxarch-status.json luxarch; \
+	$(GUARD_RUN) -e LUXARCH_STATUS_WRITE=1 $(LUXARCH) --json > "$$J" || true; $(STAMP) "$$J" .luxarch-status.json luxarch; \
 	$(GUARD_RUN) $(LUXAUDIT_IMAGE) --json > "$$J" || true; $(STAMP) "$$J" .luxaudit-status.json luxaudit; \
 	echo "wrote .lux*-status.json at $$SHA — commit them"
 
