@@ -1630,6 +1630,12 @@
                 "label::tag"
               ],
               "type": "tag"
+            },
+            {
+              "params": [
+                "id::tag"
+              ],
+              "type": "tag"
             }
           ],
           "measurement": "kidde_collector_device",
@@ -1989,7 +1995,8 @@
               "Humidity Status": true,
               "TVOC Status": true,
               "Temperature Status": true,
-              "Time": true
+              "Time": true,
+              "id": true
             },
             "includeByName": {},
             "indexByName": {
@@ -3663,6 +3670,12 @@
                 "label::tag"
               ],
               "type": "tag"
+            },
+            {
+              "params": [
+                "id::tag"
+              ],
+              "type": "tag"
             }
           ],
           "measurement": "kidde_collector_device",
@@ -3867,7 +3880,8 @@
           "id": "organize",
           "options": {
             "excludeByName": {
-              "Time": true
+              "Time": true,
+              "id": true
             },
             "includeByName": {},
             "indexByName": {},

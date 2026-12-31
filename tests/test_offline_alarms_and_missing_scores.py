@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from app.core import config
+from app.storage.active_alarms import ActiveAlarms
 from app.storage.influxdb import InfluxDBStorage
 from tests.test_adversarial_entry_points import dataset
 from tests.test_adversarial_release_audit import lines
@@ -20,9 +21,9 @@ BOARDS = Path(__file__).parents[1] / "grafana" / "shared-local"
 
 
 def written(storage: InfluxDBStorage) -> dict[str, Any]:
-    """The fields of the last cycle's first point."""
-    point = storage.write_api.write.await_args.kwargs["record"][0]
-    return dict(point._fields)
+    """The fields of the last cycle's points, together."""
+    points = storage.write_api.write.await_args.kwargs["record"]
+    return {name: value for p in points for name, value in p._fields.items()}
 
 
 @pytest.mark.parametrize("name", ["smoke_alarm", "co_alarm", "low_battery_alarm"])
@@ -49,6 +50,26 @@ async def test_an_alarm_that_ends_while_offline_is_stored_as_ended_once(storage,
     assert written(storage)["smoke_alarm"] is False
     await storage.write_dataset(over)
     assert "smoke_alarm" not in written(storage)
+
+
+async def test_a_file_that_cannot_be_read_or_written_stops_nothing(
+    monkeypatch, tmp_path, storage, caplog
+):
+    path = tmp_path / "alarms" / ".active_alarms.json"
+    alarms = ActiveAlarms(path)
+    alarms.replace({"1": {"smoke_alarm"}})
+    alarms.save()
+    assert "Active alarms not saved" in lines(caplog)
+    path.parent.mkdir()
+    for odd in ("", "[]", '{"1": 5}', "\udcff"):
+        path.write_bytes(odd.encode(errors="surrogateescape"))
+        fresh = ActiveAlarms(path)
+        fresh.load()
+        assert fresh.of(1) == frozenset()
+    assert "is unreadable and ignored" in lines(caplog)
+    alarms.save()
+    fresh.load()
+    assert fresh.of(1) == {"smoke_alarm"}
 
 
 async def test_an_alarms_end_is_stored_again_until_a_write_lands(storage):
