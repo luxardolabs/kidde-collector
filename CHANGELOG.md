@@ -6,6 +6,7 @@ This is the internal record: what changed, why, the issue IDs it closed, and any
 
 | Version                                   | Notes                                                                                                    |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| [2026.12.2](app/change_logs/2026.12.2.md) | Every dependency updated (27 criticals cleared), 17 audit fixes on odd Kidde answers, guards to 0.393.0  |
 | [2026.12.1](app/change_logs/2026.12.1.md) | Audit fixes: no lost readings behind a healthy container, clean InfluxDB error lines, guards to 0.390.0  |
 | [2026.12.0](app/change_logs/2026.12.0.md) | 11 HIGH OS CVEs cleared, compose logs capped, guards to 0.389.0                                          |
 | [2026.11.2](app/change_logs/2026.11.2.md) | Demo emulator matches a real account, guards to 0.368.0, coverage back over its floor                    |
