@@ -9,7 +9,9 @@ compose reads, so a regression fails here, not at the next deploy.
 import json
 import re
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -72,29 +74,31 @@ def test_every_stack_runs_one_exact_influxdb_and_grafana_version() -> None:
         assert re.fullmatch(r"\d+\.\d+\.\d+", tags[0]), (image, tags)
 
 
-def test_the_dashboards_label_co2_and_co_in_ppm() -> None:
-    """Kidde reports CO2 and CO in ppm. Grafana prints a unit id it does not know as the
-    label itself, so the unit is Grafana's own id in every panel and table column."""
-    gases = {"CO₂", "CO₂ Value", "CO Level", "Peak CO", "Peak CO Level"}
-    labelled = {}
-    for path in sorted((REPO / "grafana" / "shared-local").glob("*.json")):
-        panels = json.loads(path.read_text())["panels"]
-        while panels:
-            panel = panels.pop()
-            panels += panel.get("panels", [])
-            config = panel.get("fieldConfig", {})
-            if panel["title"] in gases:
-                labelled[path.stem, panel["title"]] = config["defaults"].get("unit")
-            for override in config.get("overrides", []):
-                column = override["matcher"].get("options")
-                if column in gases:
-                    units = [
-                        p["value"] for p in override["properties"] if p["id"] == "unit"
-                    ]
-                    labelled[path.stem, panel["title"], column] = "".join(units)
-    # Three panels of their own, and seven columns or series in the shared ones.
-    assert len(labelled) == 10, labelled
-    assert set(labelled.values()) == {"ppm"}, labelled
+def _units(panels: list[dict[str, Any]]) -> Iterator[tuple[str, str]]:
+    """Each unit a dashboard sets, with the panel or the column (any matcher) it is set on."""
+    for panel in panels:
+        config = panel.get("fieldConfig", {})
+        title = str(panel.get("title", ""))
+        if unit := config.get("defaults", {}).get("unit"):
+            yield title, unit
+        for override in config.get("overrides", []):
+            for prop in override["properties"]:
+                if prop["id"] == "unit":
+                    yield str(override["matcher"].get("options")), prop["value"]
+        yield from _units(panel.get("panels", []))
+
+
+@pytest.mark.parametrize("board", ["by_device", "by_measurement"])
+def test_the_dashboards_label_co2_and_co_in_ppm(board: str) -> None:
+    """Kidde reports CO2 and CO in ppm and TVOC in ppb. Grafana prints a unit id it does not
+    know as the label itself, and `conppm` is one."""
+    path = REPO / "grafana" / "shared-local" / f"kidde_collector-{board}.json"
+    units = list(_units(json.loads(path.read_text())["panels"]))
+    gases = [(name, unit) for name, unit in units if re.search(r"\bCO(₂|\b)", name)]
+    assert gases
+    assert [g for g in gases if g[1] != "ppm"] == []
+    assert [u for u in units if u[1] == "conppm"] == []
+    assert [u for u in units if u[1] == "conppb" and "TVOC" not in u[0]] == []
 
 
 @pytest.mark.parametrize("name", ["kidde_grafana", "kidde_dev_grafana"])
