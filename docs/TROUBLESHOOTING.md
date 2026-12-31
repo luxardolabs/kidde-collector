@@ -53,7 +53,7 @@ The bundled stacks run InfluxDB 2.10 and Grafana 13. When InfluxDB 2.10 first st
 
 **If you edited one of the two bundled dashboards in Grafana,** the new version replaces your edit. Before you start, open it and use *Save as* to keep your version under another name. Dashboards you made yourself are not touched.
 
-This is for a stack started with `make dev-up`. If you have only ever run the demo, and saved nothing in its Grafana, you can start fresh instead: `make demo-clean && make demo-up`. That deletes every reading and every dashboard you made or saved, and the demo shares its volumes with `make dev-up`, so it deletes your real history too if you have ever run that here. When in doubt, follow the steps below. A collector that writes to your own InfluxDB is not affected.
+This is for a stack started with `make dev-up`. If you have only ever run the demo, and saved nothing in its Grafana, you can start fresh instead: `make demo-clean && make demo-up`. That deletes every reading and every dashboard you made or saved, and the demo shares its volumes with `make dev-up`, so it deletes your real history too if you have ever run that here. When in doubt, follow the steps below. If the demo is what you run, use `make demo-down` and `make demo-up` in them instead of `make dev-down` and `make dev-up`. A collector that writes to your own InfluxDB is not affected.
 
 1. Stop the stack with the checkout you have now. The data stays in its volumes:
 
@@ -86,7 +86,7 @@ This is for a stack started with `make dev-up`. If you have only ever run the de
    git pull && make dev-up
    ```
 
-   If `git pull` stops because you edited the files in `grafana/shared-local/`, copy your versions somewhere else, run `git checkout -- grafana/shared-local`, and repeat this step.
+   If `git pull` says you are not on a branch, run `git checkout main` first. If it stops on files you edited, it names them: copy your versions somewhere else, run `git checkout HEAD -- <file>` for each, and repeat this step.
 
 1. Open a dashboard and check that it shows both old and new readings. Then delete the backup, and the copy InfluxDB made of its old database. The stack's volumes still hold your API token in plain text, so keep them private:
 

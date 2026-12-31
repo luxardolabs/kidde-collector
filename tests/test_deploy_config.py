@@ -88,17 +88,39 @@ def _units(panels: list[dict[str, Any]]) -> Iterator[tuple[str, str]]:
         yield from _units(panel.get("panels", []))
 
 
-@pytest.mark.parametrize("board", ["by_device", "by_measurement"])
-def test_the_dashboards_label_co2_and_co_in_ppm(board: str) -> None:
-    """Kidde reports CO2 and CO in ppm and TVOC in ppb. Grafana prints a unit id it does not
-    know as the label itself, and `conppm` is one."""
+TABLE_GAS_UNITS = {
+    ("CO₂ Value", "ppm"),
+    ("CO Level", "ppm"),
+    ("Peak CO", "ppm"),
+    ("TVOC", "conppb"),
+}
+
+
+@pytest.mark.parametrize(
+    ("board", "expected"),
+    [
+        ("by_device", TABLE_GAS_UNITS | {("CO₂", "ppm")}),
+        (
+            "by_measurement",
+            TABLE_GAS_UNITS | {("Peak CO Level", "ppm"), ("TVOC Value", "conppb")},
+        ),
+    ],
+)
+def test_the_dashboards_label_each_gas_in_the_unit_kidde_reports(
+    board: str, expected: set[tuple[str, str]]
+) -> None:
+    """CO2 and CO in ppm, TVOC in ppb, by Grafana's own unit ids: it prints an id it does not
+    know, such as `conppm`, as the label itself."""
     path = REPO / "grafana" / "shared-local" / f"kidde_collector-{board}.json"
     units = list(_units(json.loads(path.read_text())["panels"]))
-    gases = [(name, unit) for name, unit in units if re.search(r"\bCO(₂|\b)", name)]
-    assert gases
-    assert [g for g in gases if g[1] != "ppm"] == []
+    assert expected - set(units) == set()
+    names = {name for name, _ in expected}
+    assert [u for u in units if u[0] in names and u not in expected] == []
     assert [u for u in units if u[1] == "conppm"] == []
-    assert [u for u in units if u[1] == "conppb" and "TVOC" not in u[0]] == []
+    # A panel and a table column share these names, so each is counted.
+    if board == "by_measurement":
+        assert units.count(("CO₂ Value", "ppm")) == 2
+        assert units.count(("CO Level", "ppm")) == 2
 
 
 @pytest.mark.parametrize("name", ["kidde_grafana", "kidde_dev_grafana"])
