@@ -16,6 +16,7 @@ Each device becomes one main point in the ``kidde_collector_device`` measurement
 """
 
 import logging
+import math
 import re
 from datetime import UTC, datetime
 from typing import Any
@@ -81,11 +82,57 @@ def _response_error_text(error: InfluxDBError) -> str:
     return f"{text}: {message}"
 
 
+# InfluxDB refuses a whole batch for one key (the measurement, the tags and a field name) over
+# 65,535 bytes. Each half is held to a quarter of that, since escaping can double it.
+_MAX_TAG_BYTES = _MAX_FIELD_NAME_BYTES = 16_000
+
+
+def _size(text: object) -> int:
+    return len(str(text).encode(errors="surrogatepass"))
+
+
+def _storable(value: Any) -> bool:
+    """Whether a value is null, or one InfluxDB can store: the client drops an infinite or
+    not-a-number field without a word."""
+    if value is None or isinstance(value, (bool, str)):
+        return True
+    try:
+        return isinstance(value, (int, float)) and math.isfinite(value)
+    except OverflowError:  # an integer past the largest float
+        return False
+
+
+def _unreadable_fields(device: dict[str, Any]) -> set[str]:
+    """The names of a record's flags, alarms and readings that hold no value to store.
+
+    Left out of the points, one costs itself alone: written as it came, it would vanish, or
+    make InfluxDB refuse the device's whole line for its type.
+    """
+    unreadable = set()
+    for key, value in device.items():
+        if key in config.OFFLINE_FLAGS:
+            # Text is truthy whatever it says, so "false" would read as offline.
+            readable = value is None or value in (True, False)
+        elif key in config.NESTED_ITEMS and isinstance(value, dict):
+            readable = (not value or "value" in value) and all(
+                _storable(value.get(part)) for part in ("value", "status")
+            )
+        elif key in config.NESTED_ITEMS or key in config.READING_FIELDS:
+            readable = _storable(value)
+        else:
+            readable = _storable(value) or not isinstance(value, (int, float))
+        if not readable or _size(key) > _MAX_FIELD_NAME_BYTES:
+            unreadable.add(key)
+    return unreadable
+
+
 def _require_writable(point: Point) -> None:
     """Raise ValueError if line protocol cannot carry the point.
 
     One such point makes the client, or the server, refuse the whole cycle's batch.
     """
+    if sum(_size(value) for value in point._tags.values()) > _MAX_TAG_BYTES:
+        raise ValueError("its labels and ids are too long for InfluxDB")
     for name in point._fields:
         if not name or "\\" in name:
             raise ValueError("a field name is empty or holds a backslash")
@@ -197,11 +244,23 @@ class InfluxDBStorage:
         skipped = 0
         for device_id, device in data.devices.items():
             try:
-                location = data.locations.get(device["location_id"], {})
-                device_points = self._device_points(device, location.get("label", ""))
+                unreadable = _unreadable_fields(device)
+                device_points = self._device_points(
+                    {k: v for k, v in device.items() if k not in unreadable},
+                    self._location_label(data, device),
+                    online_known=unreadable.isdisjoint(config.OFFLINE_FLAGS),
+                )
                 for point in device_points:
                     _require_writable(point)
                 points.extend(device_points)
+                if unreadable:
+                    skipped += 1
+                    logger.error(
+                        "Device %s: %s not stored, Kidde sent no usable value; its other "
+                        "fields are",
+                        device_id,
+                        ", ".join(sorted(name[:60] for name in unreadable)),
+                    )
             # swallowed-exceptions: one malformed record (an API change, a new device type
             # without a serial) is logged and skipped so the other detectors are still
             # written; the False return keeps the heartbeat from vouching for the cycle. (added 2026-10-22)
@@ -298,7 +357,18 @@ class InfluxDBStorage:
         await self._close_client()
 
     @staticmethod
-    def _device_points(device: dict[str, Any], location_label: str) -> list[Point]:
+    def _location_label(data: KiddeDataset, device: dict[str, Any]) -> Any:
+        """The label of the device's location. Locations are keyed by integer id, and a
+        device may carry the same id as text."""
+        location_id = device["location_id"]
+        if isinstance(location_id, str) and location_id.isdecimal():
+            location_id = int(location_id)
+        return data.locations.get(location_id, {}).get("label", "")
+
+    @staticmethod
+    def _device_points(
+        device: dict[str, Any], location_label: str, *, online_known: bool = True
+    ) -> list[Point]:
         """Build the points for one device.
 
         Every device gets an ``online`` liveness field (derived from Kidde's lost/offline/
@@ -312,6 +382,9 @@ class InfluxDBStorage:
         and float on others (e.g. ``accuracy``) keeps one consistent InfluxDB type — a
         mismatch makes InfluxDB reject the whole point. Booleans (``int`` subclasses in
         Python) and strings are written as-is.
+
+        ``online`` is left out when a flag it comes from could not be read, unless another
+        says the device is offline.
         """
 
         def _tag(value: Any) -> str | None:
@@ -342,7 +415,9 @@ class InfluxDBStorage:
         # server assigning a single write-time).
         now = datetime.now(UTC)
         online = not any(bool(device.get(flag)) for flag in config.OFFLINE_FLAGS)
-        main_point = _tagged().time(now).field("online", online)
+        main_point = _tagged().time(now)
+        if online_known or not online:
+            main_point = main_point.field("online", online)
 
         seen_age = _age_seconds(device.get("last_seen"))
         if seen_age is not None:
@@ -361,17 +436,18 @@ class InfluxDBStorage:
             return [main_point]
 
         for key, value in device.items():
-            if isinstance(value, (int, float, bool, str)):
+            # `time` is InfluxDB's name for the point's own time: a field cannot carry it.
+            if key != "time" and isinstance(value, (int, float, bool, str)):
                 main_point = main_point.field(key, _num(value))
 
         points = [main_point]
         for item in config.NESTED_ITEMS:
             nested = device.get(item)
-            if isinstance(nested, dict) and "value" in nested and "status" in nested:
+            if isinstance(nested, dict) and "value" in nested:
                 points.append(
                     _tagged()
                     .time(now)
                     .field(f"{item}_value", _num(nested["value"]))
-                    .field(f"{item}_status", nested["status"])
+                    .field(f"{item}_status", nested.get("status"))
                 )
         return points

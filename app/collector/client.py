@@ -4,15 +4,85 @@ Handles cookie-session login and the location/device/event REST calls. Endpoint 
 come from ``app.collector.endpoints`` (base URL is ``config.API_BASE_URL``).
 """
 
+import contextlib
+import json
 import logging
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from http.cookies import CookieError, SimpleCookie
 from typing import Any, Literal
 
 import aiohttp
+from aiohttp.http_exceptions import HttpProcessingError
 
 from app.collector.endpoints import KiddeAPIEndpoints
 
 logger = logging.getLogger(__name__)
+
+# The largest answer read, decompressed: a home's records are a few kilobytes, and a small
+# compressed answer can unpack to more than the host has.
+MAX_ANSWER_BYTES = 16 * 1024 * 1024
+
+
+class KiddeAnswerError(ValueError):
+    """An answer this collector cannot read. Its text never quotes the answer."""
+
+
+@contextlib.asynccontextmanager
+async def _exchange(
+    session: aiohttp.ClientSession, method: str, url: str, **kwargs: Any
+) -> AsyncIterator[aiohttp.ClientResponse]:
+    """Send one request, following no redirect.
+
+    aiohttp's error for an answer that is not valid HTTP quotes the bytes it could not parse,
+    and in a login's answer those can be the session cookie. It is replaced by one that names
+    the fault alone, raised outside the handler so that no traceback carries the original.
+    """
+    try:
+        async with session.request(
+            method, url, allow_redirects=False, **kwargs
+        ) as response:
+            yield response
+            return
+    except aiohttp.ClientError as e:
+        if not isinstance(e.__cause__, HttpProcessingError):
+            raise
+        fault = type(e.__cause__).__name__
+    raise KiddeAnswerError(f"the answer is not valid HTTP ({fault})")
+
+
+async def _read_json(response: aiohttp.ClientResponse) -> Any:
+    """The answer's JSON, or None for an empty body. Raises KiddeAnswerError for any other."""
+    media_type = response.headers.get("Content-Type", "").partition(";")[0].strip()
+    if media_type.lower() != "application/json" and not media_type.endswith("+json"):
+        raise KiddeAnswerError(
+            f"the answer is {media_type[:80] or 'untyped'}, not JSON"
+        )
+    body = bytearray()
+    async for chunk in response.content.iter_chunked(64 * 1024):
+        body += chunk
+        if len(body) > MAX_ANSWER_BYTES:
+            raise KiddeAnswerError(f"the answer is over {MAX_ANSWER_BYTES} bytes")
+    if not body.strip():
+        return None
+    try:
+        return json.loads(body)
+    except RecursionError, ValueError:
+        fault = "the answer is not readable JSON"
+    raise KiddeAnswerError(fault)
+
+
+def sendable_cookies(cookies: dict[str, str]) -> dict[str, str]:
+    """The cookies a request can carry: the standard library refuses some names and values
+    a server may set, and one of those would fail every request made with it."""
+    sendable = {}
+    for name, value in cookies.items():
+        # swallowed-exceptions: the caller compares the result with what it passed and acts
+        # on a cookie that was left out. (added 2026-12-31)
+        with contextlib.suppress(CookieError):
+            SimpleCookie()[name] = value
+            sendable[name] = value
+    return sendable
 
 
 def _dict_by_ids(
@@ -134,22 +204,28 @@ class KiddeClient:
         and repeating the login each cycle makes them worse.
         """
         payload = {"email": email, "password": password}
-        async with session.post(
-            KiddeAPIEndpoints.LOGIN, json=payload, allow_redirects=False
+        async with _exchange(
+            session, "POST", KiddeAPIEndpoints.LOGIN, json=payload
         ) as response:
             if 400 <= response.status < 500 and response.status != 408:
                 raise KiddeClientAuthError(f"HTTP {response.status}")
             _refuse_redirect(response)
             response.raise_for_status()
-            cookies = {c.key: c.value for c in response.cookies.values()}
+            sent = {c.key: c.value for c in response.cookies.values()}
+            cookies = sendable_cookies(sent)
+            if len(cookies) < len(sent):
+                logger.warning(
+                    "Kidde set %d cookie(s) that cannot be sent back; using the others",
+                    len(sent) - len(cookies),
+                )
             if not cookies:
                 raise KiddeClientAuthError("the login returned no session cookie")
             return cls(session, cookies, fresh=True)
 
     async def _request(self, url: str, method: Literal["GET", "POST"] = "GET") -> Any:
         """Make an authenticated request against a fully-qualified URL."""
-        async with self._session.request(
-            method, url, cookies=self.cookies, allow_redirects=False
+        async with _exchange(
+            self._session, method, url, cookies=self.cookies
         ) as response:
             if response.status in (401, 403):
                 raise KiddeClientAuthError
@@ -157,7 +233,7 @@ class KiddeClient:
             response.raise_for_status()
             if response.status == 204:
                 return None
-            return await response.json()
+            return await _read_json(response)
 
     async def get_data(
         self, get_devices: bool = True, get_events: bool = True

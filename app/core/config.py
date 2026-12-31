@@ -220,6 +220,27 @@ MEASUREMENT_DEVICE = os.getenv(
 # The per-device nested metrics written as {name}_value / {name}_status points.
 NESTED_ITEMS = ["iaq_temperature", "humidity", "hpa", "tvoc", "iaq", "co2"]
 
+# The readings and alarms Kidde sends as one plain value. One that arrives as anything else
+# cannot be stored, and the cycle says so: a device's other structures (its list of
+# capabilities, say) are no readings and are left out in silence.
+READING_FIELDS = frozenset(
+    {
+        "ap_rssi",
+        "battery_level",
+        "battery_state",
+        "co_alarm",
+        "co_level",
+        "end_of_life_alarm",
+        "end_of_life_status",
+        "low_battery_alarm",
+        "overall_iaq_status",
+        "peak_co_level",
+        "smoke_alarm",
+        "smoke_level",
+        "too_much_smoke",
+    }
+)
+
 # Offline handling. Kidde keeps unresponsive devices in the account and returns their
 # frozen last-known readings with these flags set — writing those every cycle draws
 # misleading static lines. When SKIP_OFFLINE_MEASUREMENTS is on (default), an offline

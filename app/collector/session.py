@@ -19,6 +19,7 @@ from app.collector.client import (
     KiddeClient,
     KiddeClientAuthError,
     KiddeLoginRejectedError,
+    sendable_cookies,
 )
 from app.core import config
 
@@ -134,11 +135,15 @@ class KiddeSession:
                 cookies = json.loads(await file.read())
         except OSError, ValueError:
             cookies = None
-        if not isinstance(cookies, dict) or not all(
-            isinstance(k, str) and isinstance(v, str) for k, v in cookies.items()
+        if (
+            not isinstance(cookies, dict)
+            or not all(
+                isinstance(k, str) and isinstance(v, str) for k, v in cookies.items()
+            )
+            or sendable_cookies(cookies) != cookies
         ):
             logger.warning(
-                "Cookie cache %s is unreadable; dropping it and logging in fresh",
+                "Cookie cache %s is unusable; dropping it and logging in fresh",
                 self.cookies_file_path,
             )
             self.invalidate()

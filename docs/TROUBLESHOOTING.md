@@ -25,7 +25,7 @@ Work through these in order:
 - If you changed your Kidde password, update the env file and restart.
 - A rejected login logs `Kidde rejected the login (N in a row)` with Kidde's status and the collector **backs off** before trying again: 60 seconds, doubling per rejection up to an hour, so a wrong password cannot get the account throttled or locked. Any 4xx but a 408 counts as a rejection (a 423 or 429 means Kidde has locked or throttled the account), and so does a login whose session Kidde refuses straight away. A restart retries straight away. An outage (a 5xx or no answer) is retried every cycle.
 - The collector logs in once and caches the session cookie in `output/`; a `401` or `403` clears it and forces a clean re-login on the next cycle. An occasional re-login is normal, not an error.
-- An unreadable cookie file (truncated by a crash or a full disk) is logged as `Cookie cache … is unreadable`, deleted, and replaced by a fresh login in the same cycle. There is nothing to clean up by hand.
+- An unreadable cookie file (truncated by a crash or a full disk) is logged as `Cookie cache … is unusable`, deleted, and replaced by a fresh login in the same cycle. There is nothing to clean up by hand.
 - `Session cookie not saved` means the collector cannot write `output/`. It keeps the session in memory and goes on writing readings, but the container reports unhealthy, because the health heartbeat lives in the same directory. Give the directory to uid 1000.
 
 ## A device shows offline / stopped reporting measurements
@@ -130,6 +130,14 @@ Any other refusal is logged as `InfluxDB write failed: <status> <reason>: <Influ
 InfluxDB stores each field with the type of its first write. If Kidde later sends that field as a different type (a boolean where a number was stored, or text), InfluxDB answers `422` and drops **every line** carrying it, so those detectors, alarm fields included, are not written. The collector logs the field name at ERROR and does not count the cycle as landed, so the container reports unhealthy while any detector goes unwritten.
 
 To recover, write the field to a new measurement (`KIDDE_COLLECTOR_MEASUREMENT_DEVICE`), or delete the conflicting field's series from the bucket, then restart.
+
+## "Device … not stored, Kidde sent no usable value"
+
+Kidde sent a flag, alarm or reading of that detector in a form that cannot be stored: a list where a number belongs, text in place of yes or no, a number that is not finite. The line names the fields. Everything else about the detector is stored, its other alarms included, and the container reports unhealthy until the field is usable again. If it goes on, Kidde may have changed its service: [open an issue](https://github.com/luxardolabs/kidde-collector/issues) with the line.
+
+## "the answer is …"
+
+`the answer is text/html, not JSON`, `the answer is not readable JSON`, `the answer is not valid HTTP` and `the answer is over 16777216 bytes` mean that whatever answered at the Kidde address did not send Kidde's records: an outage page, a proxy, or a broken reply. The log never repeats the answer itself. The collector tries again on the next cycle.
 
 ## "Device … not written: malformed record"
 
