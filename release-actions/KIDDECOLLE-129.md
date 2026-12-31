@@ -1,1 +1,0 @@
-Heads-up: a Grafana that does not load the dashboards from this repo's checkout keeps the old ones. Import both files of `grafana/shared-local/` again to see the Smoke Alarm and CO Alarm columns, one row per detector and uncoloured empty cells.

@@ -6,6 +6,7 @@ These describe what someone running this collector would actually notice. For th
 
 | Version                                     | Highlights                                                                            |
 | ------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [2026.12.3](app/release_notes/2026.12.3.md) | Alarms shown even when the detector is offline, false errors fixed                    |
 | [2026.12.2](app/release_notes/2026.12.2.md) | Security updates (back up first), no alarm lost behind a healthy check                |
 | [2026.12.1](app/release_notes/2026.12.1.md) | Tells you when readings are being lost, passwords and device details kept out of logs |
 | [2026.12.0](app/release_notes/2026.12.0.md) | Security update, logs that cannot fill your disk                                      |

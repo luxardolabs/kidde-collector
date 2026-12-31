@@ -57,8 +57,8 @@ mounts = 0
 jobs = 0
 
 [slices."entry-points"]
-fingerprint = "c697ff6632d7c5fb7ab2bb56560526d510eed6b7d399ae6ee8f4784fe92b3fec"
-commit = "0fccad7"
-date = "2026-12-30"
-epic = "KIDDECOLLE-127"
-findings = ["a0799d4", "0a1ef4d", "0fccad7"]
+fingerprint = "96134373491a864d28ecf2eb57282487a3f84a3a0e142df28545da640aacd69b"
+commit = "6c89966"
+date = "2026-12-31"
+epic = "KIDDECOLLE-131"
+findings = ["bc627bd"]
