@@ -66,6 +66,17 @@
                 }
               },
               "type": "value"
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "",
+                  "color": "transparent",
+                  "index": 9
+                }
+              }
             }
           ],
           "thresholds": {
@@ -1442,6 +1453,17 @@
                         "index": 1
                       }
                     }
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "text": "",
+                        "color": "transparent",
+                        "index": 9
+                      }
+                    }
                   }
                 ]
               },
@@ -1484,6 +1506,17 @@
                         "index": 1
                       }
                     }
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "text": "",
+                        "color": "transparent",
+                        "index": 9
+                      }
+                    }
                   }
                 ]
               },
@@ -1524,6 +1557,17 @@
                         "text": "OK",
                         "color": "transparent",
                         "index": 1
+                      }
+                    }
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "text": "",
+                        "color": "transparent",
+                        "index": 9
                       }
                     }
                   }
@@ -3122,7 +3166,7 @@
         "type": "influxdb",
         "uid": "${data_source}"
       },
-      "description": "Alarm and power state per device \u2014 the safety surface the collector already stores but nothing displayed. Booleans use last(), not mean(): InfluxDB cannot aggregate a boolean field.\n\nCOLUMNS ARE LEGITIMATELY SPARSE \u2014 a blank cell means that model does not report that field, not that data is missing. Verified against live devices: co_alarm / battery_state / co_level / lost come from every unit; smoke_alarm and too_much_smoke only from smoke-capable units; battery_level, low_battery_alarm, end_of_life_alarm and peak_co_level only from battery-powered CO units.",
+      "description": "Alarm and power state per device \u2014 the safety surface the collector already stores but nothing displayed. Booleans use last(), not mean(): InfluxDB cannot aggregate a boolean field.\n\nCOLUMNS ARE LEGITIMATELY SPARSE \u2014 a blank cell means that model does not report that field, or that a detector out of contact has stored none in the time range. Verified against live devices: co_alarm / battery_state / co_level / lost come from every unit; smoke_alarm and too_much_smoke only from smoke-capable units; battery_level, low_battery_alarm, end_of_life_alarm and peak_co_level only from battery-powered CO units.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -3136,7 +3180,19 @@
             "filterable": false,
             "inspect": false
           },
-          "mappings": [],
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "",
+                  "color": "transparent",
+                  "index": 9
+                }
+              }
+            }
+          ],
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -3181,6 +3237,17 @@
                       }
                     },
                     "type": "value"
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "text": "",
+                        "color": "transparent",
+                        "index": 9
+                      }
+                    }
                   }
                 ]
               }
@@ -3219,6 +3286,17 @@
                       }
                     },
                     "type": "value"
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "text": "",
+                        "color": "transparent",
+                        "index": 9
+                      }
+                    }
                   }
                 ]
               }
@@ -3257,6 +3335,17 @@
                       }
                     },
                     "type": "value"
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "text": "",
+                        "color": "transparent",
+                        "index": 9
+                      }
+                    }
                   }
                 ]
               }
@@ -3295,6 +3384,17 @@
                       }
                     },
                     "type": "value"
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "text": "",
+                        "color": "transparent",
+                        "index": 9
+                      }
+                    }
                   }
                 ]
               }
@@ -3333,6 +3433,17 @@
                       }
                     },
                     "type": "value"
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "text": "",
+                        "color": "transparent",
+                        "index": 9
+                      }
+                    }
                   }
                 ]
               }
@@ -3371,6 +3482,17 @@
                       }
                     },
                     "type": "value"
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "text": "",
+                        "color": "transparent",
+                        "index": 9
+                      }
+                    }
                   }
                 ]
               }

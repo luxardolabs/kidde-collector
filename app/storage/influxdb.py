@@ -132,7 +132,11 @@ def _kind(value: Any) -> str:
         return "yes/no"
     if isinstance(value, (int, float)):
         return "number"
-    return {str: "text", list: "list", dict: "object"}.get(type(value), "nothing")
+    if isinstance(value, str):
+        return "text"
+    if isinstance(value, list):
+        return "list"
+    return "nothing" if value is None else "object"
 
 
 def _shape(value: Any) -> str:

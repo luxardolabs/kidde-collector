@@ -156,3 +156,25 @@ def test_current_status_shows_each_alarm_beside_online(board, field, column):
     assert mapping["true"]["text"] == "ALARM"
     # A detector out of contact keeps its last answer: no green that would read as safe now.
     assert mapping["false"] == {"color": "transparent", "index": 1, "text": "OK"}
+
+
+@pytest.mark.parametrize("board", ["by_device", "by_measurement"])
+def test_an_empty_table_cell_has_no_colour(board):
+    """Without a mapping it takes the lowest threshold's: green, for an alarm nobody knows."""
+    text = (BOARDS / f"kidde_collector-{board}.json").read_text()
+    tables = [p for p in json.loads(text)["panels"] if p["type"] == "table"]
+    assert len(tables) == 2
+    for table in tables:
+        config_ = table["fieldConfig"]
+        sets = [config_["defaults"]["mappings"]] + [
+            prop["value"]
+            for override in config_["overrides"]
+            for prop in override["properties"]
+            if prop["id"] == "mappings"
+        ]
+        for mappings in sets:
+            assert [
+                m["options"]["result"]["color"]
+                for m in mappings
+                if m["type"] == "special" and m["options"]["match"] == "null"
+            ] == ["transparent"]
