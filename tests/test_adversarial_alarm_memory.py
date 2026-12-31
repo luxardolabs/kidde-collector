@@ -35,7 +35,7 @@ def reopened(old: InfluxDBStorage) -> InfluxDBStorage:
     return fresh
 
 
-# One answer within MAX_ANSWER_BYTES, a long label and many alarms: a line each, label and all.
+# One answer within MAX_ANSWER_BYTES, a long label and many alarms.
 @pytest.mark.parametrize("lost", [False, True], ids=["control-online", "offline"])
 async def test_one_answer_does_not_grow_a_hundredfold(storage, lost):
     alarms = {f"alarm{i:05}": True for i in range(40_000)}
@@ -48,7 +48,7 @@ async def test_one_answer_does_not_grow_a_hundredfold(storage, lost):
     assert sent < 3 * answer
 
 
-# Alarms of detectors no longer in the account are kept, and rewritten, for ever.
+# Detectors that are new to the account on every cycle.
 @pytest.mark.parametrize("fresh_ids", [False, True], ids=["control", "new-ids"])
 async def test_the_memory_does_not_grow_with_every_cycle(storage, fresh_ids):
     sizes = []
@@ -63,7 +63,7 @@ async def test_the_memory_does_not_grow_with_every_cycle(storage, fresh_ids):
     assert len(storage._alarms._names) <= 1000
 
 
-# A disk that is full for one cycle: the alarm is never written to the file afterwards.
+# A disk that is full for one cycle: the alarm is saved on a later one.
 @pytest.mark.parametrize("full", [False, True], ids=["control", "full-for-one-cycle"])
 async def test_an_alarm_survives_a_restart_after_a_save_that_failed_once(
     storage, monkeypatch, caplog, full
@@ -85,7 +85,7 @@ async def test_an_alarm_survives_a_restart_after_a_save_that_failed_once(
     assert written(after).get("smoke_alarm") is False
 
 
-# A stop while InfluxDB's answer is awaited: the alarm is stored there and not remembered.
+# A stop while InfluxDB's answer is awaited: the alarm may be stored, so it is remembered.
 @pytest.mark.parametrize("slow", [False, True], ids=["control", "stopped-mid-write"])
 async def test_an_alarm_stored_by_a_cycle_that_was_stopped_is_remembered(
     storage, monkeypatch, slow

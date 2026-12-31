@@ -76,7 +76,7 @@ async def connected() -> InfluxDBStorage:
     return s
 
 
-# A metric's number under any other key vanishes behind a landed, silent cycle.
+# A metric's number under any other key is named.
 @pytest.mark.parametrize(
     "metric",
     [
@@ -94,7 +94,7 @@ async def test_a_reading_under_another_key_is_not_lost_in_silence(
     assert "co2 not stored" in lines(caplog)
 
 
-# A restart while an alarm is on: its end is never stored.
+# A restart while an alarm is on: its end is still stored.
 @pytest.mark.parametrize("restart", [False, True], ids=["control", "restart"])
 async def test_an_alarm_that_ended_during_a_restart_ends(live, measurement, restart):
     serial = f"ATK{uuid.uuid4().hex}"
@@ -115,7 +115,7 @@ async def test_an_alarm_that_ended_during_a_restart_ends(live, measurement, rest
         await s.close()
 
 
-# An offline detector's alarm sent as 1 makes InfluxDB refuse its liveness line.
+# An offline detector's alarm sent as 1 costs it no liveness.
 @pytest.mark.parametrize("alarm", [0, True, 1], ids=["control-0", "control-true", "1"])
 async def test_an_offline_alarm_sent_as_a_number_keeps_the_liveness_line(
     live, measurement, alarm
@@ -132,7 +132,7 @@ async def test_an_offline_alarm_sent_as_a_number_keeps_the_liveness_line(
         await s.close()
 
 
-# The same for an alarm's end sent as 0: refused, and so sent again, every cycle.
+# An alarm's end sent as 0 is stored.
 @pytest.mark.parametrize("quiet", [False, 0], ids=["control-false", "0"])
 async def test_an_offline_alarms_end_sent_as_a_number_lands(live, measurement, quiet):
     serial = f"ATK{uuid.uuid4().hex}"
@@ -149,7 +149,7 @@ async def test_an_offline_alarms_end_sent_as_a_number_lands(live, measurement, q
         await s.close()
 
 
-# A dead unit and its replacement share a label: the table has one row for both.
+# A dead unit and its replacement share a label: each has its row.
 @pytest.mark.parametrize("old_first", [True, False], ids=["old-first", "new-first"])
 @pytest.mark.parametrize("name", ["end_of_life_alarm", "low_battery_alarm"])
 async def test_a_dead_units_alarm_is_not_shown_for_its_replacement(
