@@ -47,6 +47,70 @@ Grafana is the **only** service published to the host — InfluxDB stays on the 
 GRAFANA_PORT=13400 make demo-up
 ```
 
+## Upgrading the bundled InfluxDB and Grafana
+
+The bundled stacks run InfluxDB 2.10 and Grafana 13. When InfluxDB 2.10 first starts on data written by InfluxDB 2.7, it migrates that data and stores your API tokens as hashes. Your token, history and dashboards keep working, but InfluxDB 2.7 can't start on the migrated data. Copy the volumes first, so you can go back.
+
+This is for a stack started with `make dev-up`. The demo holds only fake readings: `make demo-clean && make demo-up` starts it fresh. A collector that writes to your own InfluxDB is not affected.
+
+1. Stop the stack with the checkout you have now. The data stays in its volumes:
+
+   ```bash
+   make dev-down
+   ```
+
+1. Copy the three volumes into one backup volume. It must end with `backup complete`:
+
+   ```bash
+   docker run --rm \
+     -v kidde-collector_kidde_influxdb_data:/from/influxdb_data:ro \
+     -v kidde-collector_kidde_influxdb_config:/from/influxdb_config:ro \
+     -v kidde-collector_kidde_grafana_data:/from/grafana_data:ro \
+     -v kidde-backup:/backup alpine sh -ec '
+       db=/from/influxdb_data/influxd.bolt
+       [ ! -e /backup/complete ] || { echo "STOP: kidde-backup already holds a backup"; exit 1; }
+       [ -s "$db" ] || { echo "STOP: no InfluxDB data there; check the volume names"; exit 1; }
+       if grep -q authorizationhashedindexv1 "$db"; then echo "STOP: already upgraded"; exit 1; fi
+       cp -a /from/. /backup/
+       touch /backup/complete
+       echo "backup complete"'
+   ```
+
+   `kidde-collector_` is the default project name. If you set `COMPOSE_NAME`, use that name; `docker volume ls` lists yours.
+
+1. Update the checkout and start the stack:
+
+   ```bash
+   git pull && make dev-up
+   ```
+
+1. Open a dashboard and check that it shows both old and new readings. Then delete the backup, and the copy InfluxDB made of its old database, because both hold your API token in plain text:
+
+   ```bash
+   docker volume rm kidde-backup
+   docker exec kidde_influxdb sh -c 'rm -f /var/lib/influxdb2/influxd.bolt.pre-*-upgrade.backup'
+   ```
+
+**To go back**, run `make dev-down`, check out the release you had, and put the backup in place. Readings stored since the upgrade are lost:
+
+```bash
+docker run --rm \
+  -v kidde-collector_kidde_influxdb_data:/to/influxdb_data \
+  -v kidde-collector_kidde_influxdb_config:/to/influxdb_config \
+  -v kidde-collector_kidde_grafana_data:/to/grafana_data \
+  -v kidde-backup:/backup:ro alpine sh -ec '
+    [ -e /backup/complete ] || { echo "STOP: kidde-backup holds no complete backup"; exit 1; }
+    for v in influxdb_data influxdb_config grafana_data; do
+      find "/to/$v" -mindepth 1 -delete
+      cp -a "/backup/$v/." "/to/$v/"
+    done
+    echo "restored"'
+```
+
+Then start it again with `make dev-up`.
+
+InfluxDB can't show you a token once it is hashed. If you use the token anywhere else, keep your own copy.
+
 ## Temperature is in Fahrenheit; I want Celsius
 
 Temperature is stored as Kidde reports it (°F). Converting only the value breaks the color thresholds — convert the value **and** rescale the thresholds. See [DASHBOARDS.md → Customizing](DASHBOARDS.md#customizing).

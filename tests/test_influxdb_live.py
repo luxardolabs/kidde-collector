@@ -1,4 +1,4 @@
-"""The write path against a REAL InfluxDB 2.7 — the server the deployed stacks run.
+"""The write path against a REAL InfluxDB 2.x — the server the deployed stacks run.
 
 `make test` starts `kidde_influxdb_test` (compose profile `test`) in a project of its own and
 hands its URL in as TEST_INFLUXDB_*. The unit tests in test_influxdb.py pin the line protocol;

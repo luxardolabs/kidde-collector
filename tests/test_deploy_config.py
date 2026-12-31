@@ -6,6 +6,7 @@ which routes by the Grafana's pinned address on `dev-edge`. These read the commi
 compose reads, so a regression fails here, not at the next deploy.
 """
 
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -58,6 +59,43 @@ def test_each_grafana_reaches_its_own_stacks_influxdb() -> None:
         ("kidde_grafana", "kidde_influxdb"),
     ):
         assert f"INFLUX_HOST: {influx}" in _service(grafana), grafana
+
+
+def test_every_stack_runs_one_exact_influxdb_and_grafana_version() -> None:
+    """The suite and the end-to-end run prove the InfluxDB that ships only when theirs is the
+    same image. An exact version keeps a pull from moving a volume to a release whose data an
+    older one cannot open."""
+    for image, uses in (("influxdb", 3), ("grafana/grafana", 2)):
+        tags = re.findall(rf"^    image: {re.escape(image)}:(\S+)$", COMPOSE, re.M)
+        assert len(tags) == uses, (image, tags)
+        assert len(set(tags)) == 1, (image, tags)
+        assert re.fullmatch(r"\d+\.\d+\.\d+", tags[0]), (image, tags)
+
+
+def test_the_dashboards_label_co2_and_co_in_ppm() -> None:
+    """Kidde reports CO2 and CO in ppm. Grafana prints a unit id it does not know as the
+    label itself."""
+    for path in sorted((REPO / "grafana" / "shared-local").glob("*.json")):
+        text = path.read_text()
+        assert '"conppm"' not in text, path.name
+        found = 0
+        panels = json.loads(text)["panels"]
+        while panels:
+            panel = panels.pop()
+            panels += panel.get("panels", [])
+            for override in panel.get("fieldConfig", {}).get("overrides", []):
+                if "CO₂" in str(override["matcher"].get("options")):
+                    units = [
+                        p["value"] for p in override["properties"] if p["id"] == "unit"
+                    ]
+                    assert set(units) <= {"ppm"}, (path.name, panel["title"], units)
+                    found += len(units)
+        assert found, path.name
+
+
+@pytest.mark.parametrize("name", ["kidde_grafana", "kidde_dev_grafana"])
+def test_each_grafana_runs_only_the_plugins_in_its_image(name: str) -> None:
+    assert '      GF_PLUGINS_PREINSTALL_DISABLED: "true"\n' in _service(name)
 
 
 def test_the_dev_grafana_starts_through_the_password_guard() -> None:

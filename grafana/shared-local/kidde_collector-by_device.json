@@ -674,7 +674,7 @@
             "properties": [
               {
                 "id": "unit",
-                "value": "conppb"
+                "value": "ppm"
               },
               {
                 "id": "custom.cellOptions",
@@ -1967,7 +1967,7 @@
             "properties": [
               {
                 "id": "unit",
-                "value": "conppm"
+                "value": "ppm"
               }
             ]
           },
@@ -2904,7 +2904,7 @@
             "properties": [
               {
                 "id": "unit",
-                "value": "conppm"
+                "value": "ppm"
               },
               {
                 "id": "custom.align",
@@ -2952,7 +2952,7 @@
             "properties": [
               {
                 "id": "unit",
-                "value": "conppm"
+                "value": "ppm"
               },
               {
                 "id": "custom.align",

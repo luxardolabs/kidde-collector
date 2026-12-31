@@ -674,7 +674,7 @@
             "properties": [
               {
                 "id": "unit",
-                "value": "conppb"
+                "value": "ppm"
               },
               {
                 "id": "custom.cellOptions",
@@ -2336,7 +2336,7 @@
               }
             ]
           },
-          "unit": "conppm"
+          "unit": "ppm"
         },
         "overrides": []
       },
@@ -3310,7 +3310,7 @@
             "properties": [
               {
                 "id": "unit",
-                "value": "conppm"
+                "value": "ppm"
               },
               {
                 "id": "custom.align",
@@ -3358,7 +3358,7 @@
             "properties": [
               {
                 "id": "unit",
-                "value": "conppm"
+                "value": "ppm"
               },
               {
                 "id": "custom.align",
@@ -3694,7 +3694,7 @@
               }
             ]
           },
-          "unit": "conppm"
+          "unit": "ppm"
         },
         "overrides": []
       },
@@ -3832,7 +3832,7 @@
               }
             ]
           },
-          "unit": "conppm"
+          "unit": "ppm"
         },
         "overrides": []
       },

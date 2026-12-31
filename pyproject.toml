@@ -7,7 +7,7 @@ license = "AGPL-3.0-only"
 readme = "README.md"
 requires-python = ">=3.14,<4.0"
 dependencies = [
-    "aiofiles>=24.1.0,<25.0.0",
+    "aiofiles>=25.1.0,<26.0.0",
     "influxdb-client>=1.50.0,<2.0.0",
     # --- Security floor (luxaudit) ---
     # aiohttp is a DIRECT dependency here (the collector's HTTP client and the transport
@@ -52,10 +52,10 @@ package-mode = false
 # and is invisible to those runs. Keeping them would pin a second, drifting version of the
 # very tools the guard owns.
 [tool.poetry.group.dev.dependencies]
-pytest = "^9.1.1"
-pytest-asyncio = "^1.4.0"
-pytest-mock = "^3.14.0"
-coverage = "^7.16.0"
+pytest = "^9.2.0"
+pytest-asyncio = "^1.5.0"
+pytest-mock = "^3.17.0"
+coverage = "^7.18.1"
 pytest-xdist = "^3.9.0"
 
 [build-system]

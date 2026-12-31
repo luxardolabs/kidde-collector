@@ -76,7 +76,7 @@ services:
 
   kidde_influxdb:
     profiles: ["dev", "demo", "e2e"]
-    image: influxdb:2.7
+    image: influxdb:2.10.3
     container_name: kidde_influxdb
     environment:
       DOCKER_INFLUXDB_INIT_MODE: setup
@@ -117,12 +117,15 @@ services:
 
   kidde_grafana:
     profiles: ["dev", "demo"]
-    image: grafana/grafana:11.3.0
+    image: grafana/grafana:13.4.1
     container_name: kidde_grafana
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
+      # Grafana downloads and updates its default apps at every start; the dashboards use core
+      # panels and the bundled InfluxDB data source, so it runs only what its image holds.
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
       INFLUX_HOST: kidde_influxdb
       INFLUX_BUCKET: ${INFLUX_BUCKET}
       INFLUX_TOKEN: ${INFLUX_TOKEN}
@@ -149,7 +152,7 @@ services:
   # reads it by the same name.
   kidde_dev_influxdb:
     profiles: ["devhost"]
-    image: influxdb:2.7
+    image: influxdb:2.10.3
     container_name: kidde_dev_influxdb
     environment:
       DOCKER_INFLUXDB_INIT_MODE: setup
@@ -178,12 +181,13 @@ services:
 
   kidde_dev_grafana:
     profiles: ["devhost"]
-    image: grafana/grafana:11.3.0
+    image: grafana/grafana:13.4.1
     container_name: kidde_dev_grafana
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-}
       GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
       INFLUX_HOST: kidde_dev_influxdb
       INFLUX_BUCKET: ${INFLUX_BUCKET}
       INFLUX_TOKEN: ${INFLUX_TOKEN}
@@ -232,7 +236,7 @@ services:
   # by design: tmpfs data, no container_name, no host port, no named network. Fixed TEST values.
   kidde_influxdb_test:
     profiles: ["test"]
-    image: influxdb:2.7
+    image: influxdb:2.10.3
     environment:
       DOCKER_INFLUXDB_INIT_MODE: setup
       DOCKER_INFLUXDB_INIT_USERNAME: kidde

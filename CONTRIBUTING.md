@@ -26,6 +26,8 @@ Run it against the built-in fake Kidde cloud — no account or hardware needed �
 poetry run pytest tests       # the unit suite
 ```
 
+`make test-one FILES='tests/<file>.py'` runs a file in Docker against a real InfluxDB, as the full suite does. It reads its pytest settings from the committed `test-suite.pytest.ini` when the guard images below are out of reach. That file is generated, so don't edit it.
+
 **Style and types** follow one canonical ruff + mypy configuration that is **not** carried in this repo — it ships inside the guard images, so there is deliberately no `[tool.ruff]`/`[tool.mypy]` here and ruff/mypy are not dev dependencies. Installing current ruff and mypy yourself is a good approximation:
 
 ```bash
