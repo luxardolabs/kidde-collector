@@ -1065,15 +1065,15 @@
       },
       {
         "rule": "repo.front_upstream_pinned",
-        "status": "FAIL",
+        "status": "PASS",
         "since": "0.390.0",
-        "violations": 1,
+        "violations": 0,
         "crashed": false,
         "deferred": false,
         "inert": false,
         "inert_reason": "",
         "unjudged": [],
-        "fix": "Pin the app on a network only it and its front join (`<app>_front`, the app at `.11`, the front at `.10`), proxy to that address, and take the front off any shared network it does not need. An app that joins one itself reaches its database and cache at their pins on the stack's own network. The form: --doc FLEET-BUILD-DEPLOY-STANDARD, \"The front network\". --playbook compose-hygiene",
+        "fix": "",
         "example": ""
       },
       {
@@ -1403,20 +1403,20 @@
       }
     ],
     "summary": {
-      "PASS": 76,
-      "FAIL": 1,
+      "PASS": 77,
+      "FAIL": 0,
       "XFAIL": 0,
       "XPASS": 0,
       "INERT": 17
     }
   },
   "summary": {
-    "PASS": 86,
-    "FAIL": 1,
+    "PASS": 87,
+    "FAIL": 0,
     "XFAIL": 0,
     "XPASS": 0,
     "INERT": 19
   },
-  "commit": "9546276bdb3a9008520a2ae5e09d11d0a8fad9f4",
-  "generated_at": "2026-12-31T00:04:18Z"
+  "commit": "24566c348136acc8f43669a4a40ba3949bdf7c49",
+  "generated_at": "2026-12-31T03:53:57Z"
 }
