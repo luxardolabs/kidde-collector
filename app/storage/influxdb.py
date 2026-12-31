@@ -12,12 +12,14 @@ Each device becomes one main point in the ``kidde_collector_device`` measurement
     fields : an ``online`` liveness flag; every scalar device attribute; plus per-metric
              ``{name}_value`` / ``{name}_status`` for the air-quality panel
              (iaq_temperature, humidity, hpa, tvoc, iaq, co2). Offline devices write only
-             the liveness fields (see app.core.config OFFLINE_FLAGS / LIVENESS_FIELDS).
+             the liveness fields (see app.core.config OFFLINE_FLAGS / LIVENESS_FIELDS)
+             and an alarm that is active, or that has just ended.
 """
 
 import logging
 import math
 import re
+from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Any
 
@@ -102,9 +104,44 @@ def _storable(value: Any) -> bool:
         return False
 
 
+def _is_number_or_null(value: Any) -> bool:
+    return _storable(value) and not isinstance(value, (bool, str))
+
+
 def _is_offline(device: dict[str, Any]) -> bool:
     """Whether a flag says so. Text is no flag: "false" would read as true."""
     return any(device.get(flag) in (True, 1) for flag in config.OFFLINE_FLAGS)
+
+
+def _active_alarms(device: dict[str, Any]) -> set[str]:
+    """The names of the alarms a record says are sounding."""
+    return {key for key, value in device.items() if "alarm" in key and _is_yes(value)}
+
+
+def _is_yes(value: Any) -> bool:
+    return value in (True, 1)
+
+
+def _is_no(value: Any) -> bool:
+    return value in (False, 0)
+
+
+def _kind(value: Any) -> str:
+    """What sort of value it is, in the words of the log."""
+    if isinstance(value, bool):
+        return "yes/no"
+    if isinstance(value, (int, float)):
+        return "number"
+    return {str: "text", list: "list", dict: "object"}.get(type(value), "nothing")
+
+
+def _shape(value: Any) -> str:
+    """A refused value's type and, for an object, its keys and theirs. Never its content."""
+    if not isinstance(value, dict) or not value:
+        return _kind(value)
+    keys = sorted(value)
+    parts = [f"{key[:30]} {_kind(value[key])}" for key in keys[:8]]
+    return f"object ({', '.join(parts + ['...'] * (len(keys) > 8))})"
 
 
 def _unreadable_fields(device: dict[str, Any]) -> set[str]:
@@ -113,22 +150,26 @@ def _unreadable_fields(device: dict[str, Any]) -> set[str]:
     Left out of the points, one costs itself alone: written as it came, it would vanish, or
     make InfluxDB refuse the device's whole line for its type. Of an offline device only the
     fields its liveness point is made of are looked at: its readings are not stored.
+
+    A metric sent without its value is no reading, as a null one is: an online detector has no
+    air-quality score for minutes at a time.
     """
     names: set[str] = set(device)
     if config.SKIP_OFFLINE_MEASUREMENTS and _is_offline(device):
-        names &= {*config.OFFLINE_FLAGS, *config.LIVENESS_FIELDS, "last_test_time"}
+        stored = {*config.OFFLINE_FLAGS, *config.LIVENESS_FIELDS, "last_test_time"}
+        names = {name for name in names if name in stored or "alarm" in name}
     unreadable = set()
     for key in names:
         value = device[key]
         if key in config.OFFLINE_FLAGS:
             readable = value is None or value in (True, False)
         elif key in config.NESTED_ITEMS and isinstance(value, dict):
-            readable = (not value or "value" in value) and all(
-                _storable(value.get(part)) for part in ("value", "status")
+            readable = "value" not in value or (
+                _is_number_or_null(value["value"]) and _storable(value.get("status"))
             )
         elif key in config.NESTED_ITEMS:
             # A plain number is the metric's value; a word is no reading of it.
-            readable = _storable(value) and not isinstance(value, (bool, str))
+            readable = _is_number_or_null(value)
         elif key in config.READING_FIELDS or "alarm" in key:
             # An empty list or object holds no alarm to lose.
             readable = value in ([], {}) or (
@@ -179,6 +220,8 @@ class InfluxDBStorage:
         self.org: str = org
         self.client: InfluxDBClientAsync | None = None
         self.write_api: WriteApiAsync | None = None
+        # The alarms last stored as active, by device id.
+        self._alarms: dict[Any, set[str]] = {}
 
     async def connect(self) -> None:
         """Open the async InfluxDB connection and fail fast if unreachable.
@@ -259,23 +302,37 @@ class InfluxDBStorage:
 
         points: list[Point] = []
         skipped = 0
+        alarms: dict[Any, tuple[set[str], set[str]]] = {}
         for device_id, device in data.devices.items():
             try:
                 unreadable = _unreadable_fields(device)
+                readable = {k: v for k, v in device.items() if k not in unreadable}
+                active = _active_alarms(readable)
+                ended = {
+                    name
+                    for name in self._alarms.get(device_id, ())
+                    if _is_no(readable.get(name))
+                }
                 device_points = self._device_points(
-                    {k: v for k, v in device.items() if k not in unreadable},
+                    readable,
                     self._location_label(data, device),
                     online_known=unreadable.isdisjoint(config.OFFLINE_FLAGS),
+                    offline_alarms=active | ended,
                 )
                 for point in device_points:
                     _require_writable(point)
                 points.extend(device_points)
+                alarms[device_id] = (active, ended)
                 if unreadable:
                     skipped += 1
                     logger.error(
-                        "Device %s: %s not stored, Kidde sent no usable value",
+                        "Device %s: %s not stored, Kidde sent no usable value (%s)",
                         device_id,
                         ", ".join(sorted(name[:60] for name in unreadable)),
+                        "; ".join(
+                            f"{name[:60]}: {_shape(device[name])}"
+                            for name in sorted(unreadable)
+                        ),
                     )
             # swallowed-exceptions: one malformed record (an API change, a new device type
             # without a serial) is logged and skipped so the other detectors are still
@@ -295,6 +352,10 @@ class InfluxDBStorage:
                     e,
                 )
         landed = await self._write(points)
+        for device_id, (active, ended) in alarms.items():
+            # An end that may not have been stored is written again on the next cycle.
+            known = self._alarms.get(device_id, set()) | active
+            self._alarms[device_id] = known - ended if landed else known
         return landed and data.complete and not skipped
 
     async def _write(self, points: list[Point]) -> bool:
@@ -389,7 +450,11 @@ class InfluxDBStorage:
 
     @staticmethod
     def _device_points(
-        device: dict[str, Any], location_label: str, *, online_known: bool = True
+        device: dict[str, Any],
+        location_label: str,
+        *,
+        online_known: bool = True,
+        offline_alarms: Collection[str] = (),
     ) -> list[Point]:
         """Build the points for one device.
 
@@ -398,7 +463,10 @@ class InfluxDBStorage:
         device writes its full main point (all scalar fields) plus the nested value/status
         metric points. An OFFLINE device (when SKIP_OFFLINE_MEASUREMENTS is set) writes ONLY
         a liveness point — no environmental measurements — so Kidde's frozen last-known
-        readings don't draw static lines; the trends gap out instead.
+        readings don't draw static lines; the trends gap out instead. That point carries the
+        ``offline_alarms`` too: an alarm that is active, and once more when it ends, because a
+        dashboard shows the last value stored. A quiet alarm is left out, since it would claim
+        safety for a detector nobody can reach.
 
         Numeric fields are written as float so a field Kidde reports as int on some devices
         and float on others (e.g. ``accuracy``) keeps one consistent InfluxDB type — a
@@ -451,7 +519,7 @@ class InfluxDBStorage:
 
         if not online and config.SKIP_OFFLINE_MEASUREMENTS:
             # Liveness only — no environmental measurements for an unresponsive device.
-            for key in config.LIVENESS_FIELDS:
+            for key in (*config.LIVENESS_FIELDS, *offline_alarms):
                 value = device.get(key)
                 if isinstance(value, (int, float, bool, str)):
                     main_point = main_point.field(key, _num(value))

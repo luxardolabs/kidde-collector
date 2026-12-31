@@ -1460,6 +1460,90 @@
                 "value": 90
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Smoke Alarm"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "true": {
+                        "text": "ALARM",
+                        "color": "#F44034",
+                        "index": 0
+                      },
+                      "false": {
+                        "text": "OK",
+                        "color": "transparent",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "custom.align",
+                "value": "center"
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CO Alarm"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "true": {
+                        "text": "ALARM",
+                        "color": "#F44034",
+                        "index": 0
+                      },
+                      "false": {
+                        "text": "OK",
+                        "color": "transparent",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "custom.align",
+                "value": "center"
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
           }
         ]
       },
@@ -1803,6 +1887,42 @@
                   "Online"
                 ]
               }
+            ],
+            [
+              {
+                "params": [
+                  "smoke_alarm"
+                ],
+                "type": "field"
+              },
+              {
+                "params": [],
+                "type": "last"
+              },
+              {
+                "params": [
+                  "Smoke Alarm"
+                ],
+                "type": "alias"
+              }
+            ],
+            [
+              {
+                "params": [
+                  "co_alarm"
+                ],
+                "type": "field"
+              },
+              {
+                "params": [],
+                "type": "last"
+              },
+              {
+                "params": [
+                  "CO Alarm"
+                ],
+                "type": "alias"
+              }
             ]
           ],
           "tags": [
@@ -1829,24 +1949,26 @@
             },
             "includeByName": {},
             "indexByName": {
-              "Air Pressure": 13,
-              "CO\u2082 Status": 16,
-              "CO\u2082 Value": 17,
-              "EOL Status": 15,
-              "HPA Status": 14,
-              "Humidity": 6,
-              "Humidity Status": 12,
-              "IAQ Status": 10,
-              "IAQ Value": 11,
-              "Last Seen": 3,
-              "Last Test Time": 4,
-              "TVOC": 8,
-              "TVOC Status": 9,
-              "Temperature": 5,
-              "Temperature Status": 7,
+              "Air Pressure": 15,
+              "CO\u2082 Status": 18,
+              "CO\u2082 Value": 19,
+              "EOL Status": 17,
+              "HPA Status": 16,
+              "Humidity": 8,
+              "Humidity Status": 14,
+              "IAQ Status": 12,
+              "IAQ Value": 13,
+              "Last Seen": 5,
+              "Last Test Time": 6,
+              "TVOC": 10,
+              "TVOC Status": 11,
+              "Temperature": 7,
+              "Temperature Status": 9,
               "Time": 0,
               "label": 1,
-              "Online": 2
+              "Online": 2,
+              "Smoke Alarm": 3,
+              "CO Alarm": 4
             },
             "renameByName": {
               "label": "Device",

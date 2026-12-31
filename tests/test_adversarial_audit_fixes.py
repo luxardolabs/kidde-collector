@@ -253,7 +253,8 @@ async def test_an_offline_detector_that_keeps_its_readings_is_checked_in_full(
 
 
 @pytest.mark.parametrize(
-    "bad", [{"last_test_time": [1]}, {"battery_level": 10**400}, {"co2": {"v": 1}}]
+    "bad",
+    [{"last_test_time": [1]}, {"battery_level": 10**400}, {"co2": {"value": [1]}}],
 )
 async def test_a_lost_time_number_or_metric_is_named(storage, caplog, bad):
     offline = "last_test_time" in bad

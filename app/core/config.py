@@ -250,7 +250,8 @@ READING_FIELDS = frozenset(
 # frozen last-known readings with these flags set — writing those every cycle draws
 # misleading static lines. When SKIP_OFFLINE_MEASUREMENTS is on (default), an offline
 # device (any OFFLINE_FLAG true) writes only a liveness point (online + the identity/
-# status LIVENESS_FIELDS) and no environmental measurements, so its trends gap out.
+# status LIVENESS_FIELDS, and an active alarm) and no environmental measurements, so its
+# trends gap out.
 SKIP_OFFLINE_MEASUREMENTS = get_env_bool(
     "KIDDE_COLLECTOR_SKIP_OFFLINE_MEASUREMENTS", True
 )

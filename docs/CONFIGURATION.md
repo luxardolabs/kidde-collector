@@ -37,7 +37,7 @@ These environment variables MUST be set for the application to run:
 
 Kidde keeps unresponsive devices in the account and returns their **frozen last-known readings** with `lost` / `offline` / `contact_lost` set true and a stale `last_seen`. Writing those every cycle would draw misleading static lines on the dashboards.
 
-Every device always gets an **`online`** field (true when none of the offline flags are set). With `KIDDE_COLLECTOR_SKIP_OFFLINE_MEASUREMENTS=true` (default), an offline device writes **only a liveness point** — `online` plus the identity/status fields (`last_seen`, `lost`, `offline`, `contact_lost`, `battery_state`) — and **no environmental measurements or alarm states**, so its trends gap out while it still shows up as offline. Set to `false` to write the frozen readings for offline devices too.
+Every device always gets an **`online`** field (true when none of the offline flags are set). With `KIDDE_COLLECTOR_SKIP_OFFLINE_MEASUREMENTS=true` (default), an offline device writes **only a liveness point** — `online` plus the identity/status fields (`last_seen`, `lost`, `offline`, `contact_lost`, `battery_state`) — and **no environmental measurements**, so its trends gap out while it still shows up as offline. An alarm (`smoke_alarm`, `co_alarm` and any other field named an alarm) is stored for an offline device only while Kidde reports it active, and once more as `false` when it ends; a quiet one is left out, because it would claim safety for a detector nobody can reach. Set to `false` to write the frozen readings for offline devices too.
 
 The collector authenticates once with a cookie session, persists the cookies to the output dir, and reuses them across restarts; a `401` or `403` clears them and forces re-auth.
 
@@ -97,7 +97,7 @@ The Dockerfile stamps these from its `BUILD_*` build args and the collector echo
 One measurement, `kidde_collector_device`:
 
 - **tags**: `id`, `serial_number`, `location_id`, `location_label`, `label`
-- **fields**: an `online` liveness flag; every scalar device attribute (`smoke_alarm`, `co_alarm`, `co_level`, `smoke_level`, `temperature`, `battery_state`, `life`, …); plus per-metric `{name}_value` / `{name}_status` for the air-quality panel: `iaq_temperature`, `humidity`, `hpa`, `tvoc`, `iaq`, `co2`. Non-IAQ detectors write only the scalar fields; offline devices write only the liveness fields (see [Offline devices](#offline-devices)).
+- **fields**: an `online` liveness flag; every scalar device attribute (`smoke_alarm`, `co_alarm`, `co_level`, `smoke_level`, `temperature`, `battery_state`, `life`, …); plus per-metric `{name}_value` / `{name}_status` for the air-quality panel: `iaq_temperature`, `humidity`, `hpa`, `tvoc`, `iaq`, `co2`. Non-IAQ detectors write only the scalar fields; offline devices write only the liveness fields and an active alarm (see [Offline devices](#offline-devices)).
 
 Numeric fields are written as **float** so a field that Kidde reports as int on some devices and float on others (e.g. `accuracy`) keeps one consistent InfluxDB type — a mismatch makes InfluxDB reject the whole point.
 

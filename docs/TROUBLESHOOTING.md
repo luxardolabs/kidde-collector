@@ -30,7 +30,7 @@ Work through these in order:
 
 ## A device shows offline / stopped reporting measurements
 
-Kidde keeps unresponsive devices in the account and returns their **frozen last-known readings** with `lost` / `offline` / `contact_lost` set. By default (`KIDDE_COLLECTOR_SKIP_OFFLINE_MEASUREMENTS=true`) the collector writes **only a liveness point** for those — `online=false` plus identity/status fields — and no environmental measurements or alarm states, so the trends gap out instead of drawing misleading flat lines.
+Kidde keeps unresponsive devices in the account and returns their **frozen last-known readings** with `lost` / `offline` / `contact_lost` set. By default (`KIDDE_COLLECTOR_SKIP_OFFLINE_MEASUREMENTS=true`) the collector writes **only a liveness point** for those — `online=false` plus identity/status fields — and no environmental measurements, so the trends gap out instead of drawing misleading flat lines. The one exception is an alarm Kidde still reports as active, which is stored and shown (see [Offline devices](CONFIGURATION.md#offline-devices)).
 
 - To bring a device back: reset it in the Kidde app (offline detectors usually need a physical reset).
 - To record the frozen readings anyway, set `KIDDE_COLLECTOR_SKIP_OFFLINE_MEASUREMENTS=false`.
@@ -133,7 +133,7 @@ To recover, write the field to a new measurement (`KIDDE_COLLECTOR_MEASUREMENT_D
 
 ## "Device … not stored, Kidde sent no usable value"
 
-Kidde sent a flag, alarm or reading of that detector in a form that cannot be stored: a list or text where a number or a yes/no belongs, a number that is not finite. The line names the fields. The bad field costs only itself, never the detector's other fields, and the container reports unhealthy until it is usable again. If it goes on, Kidde may have changed its service: [open an issue](https://github.com/luxardolabs/kidde-collector/issues) with the line.
+Kidde sent a flag, alarm or reading of that detector in a form that cannot be stored: a list or text where a number or a yes/no belongs, a number that is not finite. The line names the fields and, in brackets, the form each one came in, never its content. An air-quality score that is missing for a few minutes is ordinary and is not reported. The bad field costs only itself, never the detector's other fields, and the container reports unhealthy until it is usable again. If it goes on, Kidde may have changed its service: [open an issue](https://github.com/luxardolabs/kidde-collector/issues) with the line.
 
 ## "the answer is …" / "the answer was cut off"
 
