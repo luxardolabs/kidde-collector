@@ -35,11 +35,12 @@ def test_the_dev_pair_publishes_no_host_port(name: str) -> None:
 def test_the_dev_grafana_is_served_by_name_on_the_edge() -> None:
     """The edge reaches kidde_dev_grafana:3000 on `dev-edge` by its PINNED address: a Grafana
     off that network, or one that joins without its pin (and so takes a random .128+ address),
-    cannot be reached. It stays on the stack's default network to read its InfluxDB."""
+    cannot be reached."""
     service = _service("kidde_dev_grafana")
     assert "container_name: kidde_dev_grafana" in service
     assert re.search(
-        r"^    networks:\n      default: \{\}\n(?:      #.*\n)*      dev-edge:\n"
+        r"^    networks:\n      kidde_front:\n        ipv4_address: 172\.28\.60\.10\n"
+        r"(?:      #.*\n)*      dev-edge:\n"
         r"        ipv4_address: 172\.30\.0\.17$",
         service + "\n",
         re.M,
@@ -56,11 +57,21 @@ def test_each_grafana_reaches_its_own_stacks_influxdb() -> None:
         REPO / "grafana" / "provisioning" / "datasources" / "influxdb.yml"
     ).read_text()
     assert "url: http://${INFLUX_HOST}:8086" in datasource
-    for grafana, influx in (
-        ("kidde_dev_grafana", "kidde_dev_influxdb"),
-        ("kidde_grafana", "kidde_influxdb"),
-    ):
-        assert f"INFLUX_HOST: {influx}" in _service(grafana), grafana
+    assert "INFLUX_HOST: kidde_influxdb\n" in _service("kidde_grafana")
+    assert "INFLUX_HOST: 172.28.60.11 " in _service("kidde_dev_grafana")
+
+
+def test_the_dev_grafana_reads_influxdb_by_address_on_a_network_of_their_own() -> None:
+    """Any container on `dev-edge` can claim a name there and receive the InfluxDB token, so the
+    dev Grafana uses InfluxDB's pinned address, on a network nothing else joins."""
+    influxdb = _service("kidde_dev_influxdb")
+    assert "      kidde_front:\n        ipv4_address: 172.28.60.11\n" in influxdb
+    assert "dev-edge" not in influxdb
+    assert COMPOSE.count("      kidde_front:\n") == 2
+    assert (
+        "  kidde_front:\n    ipam:\n      config:\n        - subnet: 172.28.60.0/24\n"
+        "          ip_range: 172.28.60.128/25\n"
+    ) in COMPOSE
 
 
 def test_every_stack_runs_one_exact_influxdb_and_grafana_version() -> None:

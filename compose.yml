@@ -148,8 +148,9 @@ services:
 
   # ── profile: devhost ───────────────────────────────────────────────────────
   # The dev stack's own InfluxDB + Grafana on the dev host, with no host port. The collector
-  # writes to InfluxDB by service name (http://kidde_dev_influxdb:8086, in .env.dev); Grafana
-  # reads it by the same name.
+  # writes to InfluxDB by service name (http://kidde_dev_influxdb:8086, in .env.dev). Grafana joins
+  # the shared dev-edge network, where any container can claim a name, so it reads InfluxDB at its
+  # pinned address on `kidde_front`, a network only the two of them join.
   kidde_dev_influxdb:
     profiles: ["devhost"]
     image: influxdb:2.10.3
@@ -170,6 +171,10 @@ services:
         read_only: true
         bind:
           create_host_path: false
+    networks:
+      default: {}
+      kidde_front:
+        ipv4_address: 172.28.60.11
     healthcheck:
       test: ["CMD", "influx", "ping", "--host", "http://localhost:8086"]
       interval: 3s
@@ -188,7 +193,7 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_PLUGINS_PREINSTALL_DISABLED: "true"
-      INFLUX_HOST: kidde_dev_influxdb
+      INFLUX_HOST: 172.28.60.11 # kidde_dev_influxdb on kidde_front
       INFLUX_BUCKET: ${INFLUX_BUCKET}
       INFLUX_TOKEN: ${INFLUX_TOKEN}
     # Served by name on the dev host's edge, so it refuses a guessable admin password and
@@ -208,7 +213,8 @@ services:
       - ./grafana/shared-local:/var/lib/grafana/dashboards:ro
       - kidde_dev_grafana_data:/var/lib/grafana
     networks:
-      default: {}
+      kidde_front:
+        ipv4_address: 172.28.60.10
       # The edge routes by PINNED address on dev-edge, never by name: any container on the
       # network can claim an alias. 172.30.0.17 is the address this Grafana takes in the edge's
       # address table (the edge repo's README, "The dev-edge network and the address table"),
@@ -273,6 +279,13 @@ networks:
   # joins it (pinned at 172.30.0.17), so only the dev host's stack needs it to exist.
   dev-edge:
     external: true
+  # The dev Grafana and its InfluxDB. Infra assigned the subnet (the edge repo's README, "Front
+  # networks"); a container that joins without a pin lands in the upper half.
+  kidde_front:
+    ipam:
+      config:
+        - subnet: 172.28.60.0/24
+          ip_range: 172.28.60.128/25
 
 volumes:
   kidde_influxdb_data:
