@@ -61,12 +61,6 @@ REPO_GID := $(shell stat -c %g . 2>/dev/null || echo 1000)
 POETRY_VERSION ?= 2.4.1
 POETRY_SPEC := poetry$(if $(POETRY_VERSION),==$(POETRY_VERSION),)
 
-# Ruff pin for `make format` (auto-fix uses the luxlint-emitted canonical config). The
-# ruff BINARY must match the version luxlint BAKES so `make format` output satisfies
-# luxlint's `lint.format` check exactly — keep this in sync with luxlint's ruff, NOT the
-# app's dev-dep (`docker run --entrypoint ruff $(LUXLINT_IMAGE) --version`).
-RUFF_VERSION ?= 0.15.22
-
 # Architecture guard (luxarch) — pinned; registry host comes from Makefile.local (see above).
 LUXARCH_REGISTRY ?=
 LUXARCH_VERSION  := 0.393.0
