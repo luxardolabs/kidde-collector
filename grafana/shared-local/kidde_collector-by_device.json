@@ -2827,7 +2827,7 @@
                   {
                     "options": {
                       "false": {
-                        "color": "#4caf50",
+                        "color": "transparent",
                         "index": 1,
                         "text": "OK"
                       },
@@ -2876,7 +2876,7 @@
                   {
                     "options": {
                       "false": {
-                        "color": "#4caf50",
+                        "color": "transparent",
                         "index": 1,
                         "text": "OK"
                       },
@@ -2925,7 +2925,7 @@
                   {
                     "options": {
                       "false": {
-                        "color": "#4caf50",
+                        "color": "transparent",
                         "index": 1,
                         "text": "OK"
                       },
@@ -2974,7 +2974,7 @@
                   {
                     "options": {
                       "false": {
-                        "color": "#4caf50",
+                        "color": "transparent",
                         "index": 1,
                         "text": "OK"
                       },
@@ -3023,7 +3023,7 @@
                   {
                     "options": {
                       "false": {
-                        "color": "#4caf50",
+                        "color": "transparent",
                         "index": 1,
                         "text": "OK"
                       },
@@ -3072,7 +3072,7 @@
                   {
                     "options": {
                       "false": {
-                        "color": "#4caf50",
+                        "color": "transparent",
                         "index": 1,
                         "text": "OK"
                       },
@@ -3222,6 +3222,59 @@
                 "value": "center"
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Online"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "true": {
+                        "text": "Online",
+                        "color": "#4caf50",
+                        "index": 0
+                      },
+                      "false": {
+                        "text": "Offline",
+                        "color": "#F44034",
+                        "index": 1
+                      }
+                    }
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null",
+                      "result": {
+                        "text": "",
+                        "color": "transparent",
+                        "index": 9
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "custom.align",
+                "value": "center"
+              },
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
           }
         ]
       },
@@ -3278,6 +3331,24 @@
           "refId": "A",
           "resultFormat": "table",
           "select": [
+            [
+              {
+                "params": [
+                  "online"
+                ],
+                "type": "field"
+              },
+              {
+                "params": [],
+                "type": "last"
+              },
+              {
+                "params": [
+                  "Online"
+                ],
+                "type": "alias"
+              }
+            ],
             [
               {
                 "params": [
