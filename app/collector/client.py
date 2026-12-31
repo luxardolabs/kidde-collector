@@ -25,7 +25,8 @@ MAX_ANSWER_BYTES = 1024 * 1024
 
 
 class KiddeAnswerError(ValueError):
-    """An answer this collector cannot read. Its text never quotes the answer."""
+    """An answer this collector cannot read. Its text quotes no more of the answer than its
+    media type."""
 
 
 @contextlib.asynccontextmanager
@@ -92,6 +93,14 @@ def sendable_cookies(cookies: dict[str, str]) -> dict[str, str]:
     return sendable
 
 
+def _differ(one: dict[str, Any], other: dict[str, Any]) -> bool:
+    """Whether two records differ; two nested too deep to compare count as different."""
+    try:
+        return one != other
+    except RecursionError:
+        return True
+
+
 def _dict_by_ids(
     items: list[dict[str, Any]], kind: str
 ) -> tuple[dict[int, dict[str, Any]], bool]:
@@ -114,7 +123,7 @@ def _dict_by_ids(
             complete = False
         elif item_id not in result:
             result[item_id] = item
-        elif result[item_id] != item:
+        elif _differ(result[item_id], item):
             logger.error(
                 "Kidde sent two different %s records with id %d; keeping the first",
                 kind,

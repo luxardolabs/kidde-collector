@@ -133,7 +133,7 @@ To recover, write the field to a new measurement (`KIDDE_COLLECTOR_MEASUREMENT_D
 
 ## "Device … not stored, Kidde sent no usable value"
 
-Kidde sent a flag, alarm or reading of that detector in a form that cannot be stored: a list where a number belongs, text in place of yes or no, a number that is not finite. The line names the fields. The bad field costs only itself, never the detector's other fields, and the container reports unhealthy until it is usable again. If it goes on, Kidde may have changed its service: [open an issue](https://github.com/luxardolabs/kidde-collector/issues) with the line.
+Kidde sent a flag, alarm or reading of that detector in a form that cannot be stored: a list or text where a number or a yes/no belongs, a number that is not finite. The line names the fields. The bad field costs only itself, never the detector's other fields, and the container reports unhealthy until it is usable again. If it goes on, Kidde may have changed its service: [open an issue](https://github.com/luxardolabs/kidde-collector/issues) with the line.
 
 ## "the answer is …" / "the answer was cut off"
 

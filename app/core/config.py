@@ -220,21 +220,22 @@ MEASUREMENT_DEVICE = os.getenv(
 # The per-device nested metrics written as {name}_value / {name}_status points.
 NESTED_ITEMS = ["iaq_temperature", "humidity", "hpa", "tvoc", "iaq", "co2"]
 
-# The readings and states Kidde sends as one plain value; so is any field named an alarm. One
-# that arrives as anything else cannot be stored, and the cycle says so. A device's other
-# structures (its list of capabilities, say) are no readings and are left out in silence.
+# The readings and states Kidde sends as one plain value: a word, or a number or yes/no. So is
+# any field named an alarm, which is a yes/no. One that arrives as anything else is not stored,
+# and the cycle says so: InfluxDB would refuse the device's whole line for a word where it holds
+# a number. A device's other structures (its list of capabilities, say) are no readings and are
+# left out in silence.
+WORD_FIELDS = frozenset(
+    {"battery_state", "last_seen", "last_test_time", "overall_iaq_status"}
+)
 READING_FIELDS = frozenset(
     {
         "ap_rssi",
         "batt_volt",
         "battery_level",
-        "battery_state",
         "co_level",
         "end_of_life_status",
-        "last_seen",
-        "last_test_time",
         "life",
-        "overall_iaq_status",
         "peak_co_level",
         "smoke_comp",
         "smoke_hushed",

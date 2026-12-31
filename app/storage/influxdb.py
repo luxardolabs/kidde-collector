@@ -130,6 +130,11 @@ def _unreadable_fields(device: dict[str, Any]) -> set[str]:
             # A plain number is the metric's value; a word is no reading of it.
             readable = _storable(value) and not isinstance(value, (bool, str))
         elif key in config.READING_FIELDS or "alarm" in key:
+            # An empty list or object holds no alarm to lose.
+            readable = value in ([], {}) or (
+                _storable(value) and not isinstance(value, str)
+            )
+        elif key in config.WORD_FIELDS:
             readable = _storable(value)
         else:
             readable = _storable(value) or not isinstance(value, (int, float))

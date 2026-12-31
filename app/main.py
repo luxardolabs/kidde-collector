@@ -105,8 +105,12 @@ async def _poll_until_signalled(collector: KiddeCollector) -> None:
 
 
 if __name__ == "__main__":
+    # aiohttp's own warnings quote the cookie header they could not read.
     configure_logging(
-        service="kidde-collector", version=config.BUILD_VERSION, level=config.LOG_LEVEL
+        service="kidde-collector",
+        version=config.BUILD_VERSION,
+        level=config.LOG_LEVEL,
+        levels={"aiohttp.internal": "ERROR"},
     )
     config.flush_warnings()
     try:
