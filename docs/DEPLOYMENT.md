@@ -7,7 +7,7 @@ How to deploy the collector — from a single `docker run` to a remote productio
 Published multi-arch (linux/amd64 + linux/arm64) to the GitHub Container Registry:
 
 ```
-ghcr.io/luxardolabs/kidde-collector:2026.10.3    # pinned (immutable per version)
+ghcr.io/luxardolabs/kidde-collector:<version>    # pinned (immutable per version)
 ghcr.io/luxardolabs/kidde-collector:latest       # moves to each new release
 ```
 
@@ -44,8 +44,10 @@ mkdir -p output && sudo chown 1000:1000 output
 docker run -d --name kidde-collector --restart always \
   --env-file .env.prod \
   -v "$PWD/output:/app/output" \
-  ghcr.io/luxardolabs/kidde-collector:2026.09.0
+  ghcr.io/luxardolabs/kidde-collector:<version>
 ```
+
+`<version>` is the newest one on the [releases page](https://github.com/luxardolabs/kidde-collector/releases).
 
 The `output/` volume holds the persisted session cookie (so restarts don't re-login) and, if enabled, raw API captures. The image ships a `HEALTHCHECK` (`python -m app.health.check`).
 
