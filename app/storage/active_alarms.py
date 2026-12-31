@@ -23,6 +23,7 @@ class ActiveAlarms:
         self._path = path
         self._names: dict[str, set[str]] = {}
         self._unsaved = False
+        self._warned = False
 
     def load(self) -> None:
         """Read what the previous process left. A file that cannot be read says nothing."""
@@ -85,6 +86,8 @@ class ActiveAlarms:
         try:
             beside.write_text(content)
             os.replace(beside, self._path)
-            self._unsaved = False
+            self._unsaved = self._warned = False
         except OSError as e:
-            logger.warning("Active alarms not saved to %s: %s", self._path, e)
+            if not self._warned:
+                logger.warning("Active alarms not saved to %s: %s", self._path, e)
+            self._warned = True

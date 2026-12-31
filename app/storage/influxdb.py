@@ -119,11 +119,7 @@ def _is_offline(device: dict[str, Any]) -> bool:
 
 def _active_alarms(device: dict[str, Any]) -> set[str]:
     """The names of the alarms a record says are sounding."""
-    return {key for key, value in device.items() if _is_alarm(key) and _is_yes(value)}
-
-
-def _is_alarm(name: str) -> bool:
-    return "alarm" in name or name == config.SMOKE_STATE_FIELD
+    return {name for name in config.ALARM_FIELDS if _is_yes(device.get(name))}
 
 
 def _is_yes(value: Any) -> bool:
@@ -171,14 +167,18 @@ def _unreadable_fields(device: dict[str, Any]) -> set[str]:
     fields its liveness point is made of are looked at: its readings are not stored.
 
     A metric sent without its value is no reading, as a null one is: an online detector has no
-    air-quality score for minutes at a time. One that holds a number under another name is a
-    reading this collector cannot find, and is named.
+    air-quality score for minutes at a time. One with no value at all but a number under
+    another name is a reading this collector cannot find, and is named.
     """
     names: set[str] = set(device)
     liveness_only = config.SKIP_OFFLINE_MEASUREMENTS and _is_offline(device)
     if liveness_only:
-        stored = {*config.OFFLINE_FLAGS, *config.LIVENESS_FIELDS, "last_test_time"}
-        names = {name for name in names if name in stored or _is_alarm(name)}
+        names &= {
+            *config.OFFLINE_FLAGS,
+            *config.LIVENESS_FIELDS,
+            *config.ALARM_FIELDS,
+            "last_test_time",
+        }
     unreadable = set()
     for key in names:
         value = device[key]
@@ -201,7 +201,7 @@ def _unreadable_fields(device: dict[str, Any]) -> set[str]:
                 # An offline detector's alarm is stored as the yes/no it stands for.
                 and not (
                     liveness_only
-                    and _is_alarm(key)
+                    and key in config.ALARM_FIELDS
                     and value is not None
                     and not (_is_yes(value) or _is_no(value))
                 )
