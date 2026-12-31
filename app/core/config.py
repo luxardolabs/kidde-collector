@@ -245,6 +245,8 @@ READING_FIELDS = frozenset(
         "too_much_smoke",
     }
 )
+# A state the dashboards show as an alarm, under a name that does not say so.
+SMOKE_STATE_FIELD = "too_much_smoke"
 
 # Offline handling. Kidde keeps unresponsive devices in the account and returns their
 # frozen last-known readings with these flags set — writing those every cycle draws

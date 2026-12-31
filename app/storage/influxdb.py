@@ -119,7 +119,11 @@ def _is_offline(device: dict[str, Any]) -> bool:
 
 def _active_alarms(device: dict[str, Any]) -> set[str]:
     """The names of the alarms a record says are sounding."""
-    return {key for key, value in device.items() if "alarm" in key and _is_yes(value)}
+    return {key for key, value in device.items() if _is_alarm(key) and _is_yes(value)}
+
+
+def _is_alarm(name: str) -> bool:
+    return "alarm" in name or name == config.SMOKE_STATE_FIELD
 
 
 def _is_yes(value: Any) -> bool:
@@ -155,9 +159,7 @@ def _shape(value: Any) -> str:
 def _names_no_reading(metric: dict[str, Any]) -> bool:
     """Whether a metric has no value and nothing that could be one under another name."""
     return "value" not in metric and all(
-        part is None or isinstance(part, str)
-        for name, part in metric.items()
-        if name not in ("status", "Unit")
+        part is None or isinstance(part, str) for part in metric.values()
     )
 
 
@@ -176,7 +178,7 @@ def _unreadable_fields(device: dict[str, Any]) -> set[str]:
     liveness_only = config.SKIP_OFFLINE_MEASUREMENTS and _is_offline(device)
     if liveness_only:
         stored = {*config.OFFLINE_FLAGS, *config.LIVENESS_FIELDS, "last_test_time"}
-        names = {name for name in names if name in stored or "alarm" in name}
+        names = {name for name in names if name in stored or _is_alarm(name)}
     unreadable = set()
     for key in names:
         value = device[key]
@@ -199,7 +201,7 @@ def _unreadable_fields(device: dict[str, Any]) -> set[str]:
                 # An offline detector's alarm is stored as the yes/no it stands for.
                 and not (
                     liveness_only
-                    and "alarm" in key
+                    and _is_alarm(key)
                     and value is not None
                     and not (_is_yes(value) or _is_no(value))
                 )
@@ -331,7 +333,8 @@ class InfluxDBStorage:
 
         points: list[Point] = []
         skipped = 0
-        alarms: dict[Any, tuple[set[str], set[str]]] = {}
+        all_active: dict[str, set[str]] = {}
+        all_ended: dict[str, set[str]] = {}
         for device_id, device in data.devices.items():
             try:
                 unreadable = _unreadable_fields(device)
@@ -351,7 +354,8 @@ class InfluxDBStorage:
                 for point in device_points:
                     _require_writable(point)
                 points.extend(device_points)
-                alarms[device_id] = (active, ended)
+                all_active[str(device_id)] = active
+                all_ended[str(device_id)] = ended
                 if unreadable:
                     skipped += 1
                     logger.error(
@@ -380,16 +384,17 @@ class InfluxDBStorage:
                     type(e).__name__,
                     e,
                 )
+        # Remembered before the write: a process stopped during it may have stored them.
+        self._alarms.add(all_active)
+        await asyncio.to_thread(self._alarms.save)
         landed = await self._write(points)
-        # An end that may not have been stored is written again on the next cycle.
-        if self._alarms.replace(
-            {
-                str(device_id): (active | self._alarms.of(device_id))
-                - (ended if landed else set())
-                for device_id, (active, ended) in alarms.items()
-            }
-        ):
-            await asyncio.to_thread(self._alarms.save)
+        if landed:
+            # An end that may not have been stored is written again on the next cycle.
+            self._alarms.end(all_ended)
+        self._alarms.forget_others(
+            {str(device_id) for device_id in data.devices}, complete=data.complete
+        )
+        await asyncio.to_thread(self._alarms.save)
         return landed and data.complete and not skipped
 
     async def _write(self, points: list[Point]) -> bool:
@@ -500,8 +505,8 @@ class InfluxDBStorage:
         readings don't draw static lines; the trends gap out instead. Beside it go the
         ``offline_alarms``: an alarm that is active, and once more when it ends, because a
         dashboard shows the last value stored. A quiet alarm is left out, since it would claim
-        safety for a detector nobody can reach. Each is a line of its own, so that one InfluxDB
-        refuses for its type never costs the detector its liveness.
+        safety for a detector nobody can reach. They share a line of their own, so that one
+        InfluxDB refuses for its type never costs the detector its liveness.
 
         Numeric fields are written as float so a field Kidde reports as int on some devices
         and float on others (e.g. ``accuracy``) keeps one consistent InfluxDB type — a
@@ -558,10 +563,12 @@ class InfluxDBStorage:
                 value = device.get(key)
                 if isinstance(value, (int, float, bool, str)):
                     main_point = main_point.field(key, _num(value))
-            return [main_point] + [
-                _tagged().time(now).field(name, active)
-                for name, active in offline_alarms.items()
-            ]
+            if not offline_alarms:
+                return [main_point]
+            alarm_point = _tagged().time(now)
+            for name, active in offline_alarms.items():
+                alarm_point = alarm_point.field(name, active)
+            return [main_point, alarm_point]
 
         for key, value in device.items():
             # `time` is InfluxDB's name for the point's own time: a field cannot carry it.

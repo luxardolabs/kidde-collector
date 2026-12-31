@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from app.core import config
-from app.storage.active_alarms import ActiveAlarms
+from app.storage.active_alarms import MOST_REMEMBERED, ActiveAlarms
 from app.storage.influxdb import InfluxDBStorage
 from tests.test_adversarial_entry_points import dataset
 from tests.test_adversarial_release_audit import lines
@@ -57,7 +57,7 @@ async def test_a_file_that_cannot_be_read_or_written_stops_nothing(
 ):
     path = tmp_path / "alarms" / ".active_alarms.json"
     alarms = ActiveAlarms(path)
-    alarms.replace({"1": {"smoke_alarm"}})
+    alarms.add({"1": {"smoke_alarm"}})
     alarms.save()
     assert "Active alarms not saved" in lines(caplog)
     path.parent.mkdir()
@@ -70,6 +70,18 @@ async def test_a_file_that_cannot_be_read_or_written_stops_nothing(
     alarms.save()
     fresh.load()
     assert fresh.of(1) == {"smoke_alarm"}
+
+
+def test_a_missing_detector_is_forgotten_only_by_a_complete_answer(tmp_path):
+    alarms = ActiveAlarms(tmp_path / "a.json")
+    alarms.add({"1": {"smoke_alarm"}, "2": {"co_alarm"}})
+    alarms.forget_others({"1"}, complete=False)
+    assert alarms.of("2") == {"co_alarm"}
+    alarms.forget_others({"1"}, complete=True)
+    assert (alarms.of("1"), alarms.of("2")) == ({"smoke_alarm"}, frozenset())
+    alarms.add({f"x{i}": {"co_alarm"} for i in range(MOST_REMEMBERED + 1)})
+    alarms.forget_others({"1"}, complete=False)
+    assert alarms.of("x0") == frozenset()
 
 
 async def test_an_alarms_end_is_stored_again_until_a_write_lands(storage):
