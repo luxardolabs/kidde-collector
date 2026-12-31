@@ -4,7 +4,7 @@ A real rejection from InfluxDBClientAsync raises an ApiException whose text is t
 every response header and the raw body. The operator needs the status and InfluxDB's reason;
 a proxy's cookie and the rejected line, which holds a detector's label and serial number,
 stay out of the log. The exception's `.response` wraps the live aiohttp ClientResponse, an
-object graph holding a reference cycle, which the logging module must write as text.
+object graph holding a reference cycle, which the logging module must read without failing.
 """
 
 import asyncio
@@ -231,9 +231,11 @@ def test_a_type_conflict_line_names_the_field_and_no_response_header(
     assert PROXY_COOKIE not in line, line
 
 
-def test_catch_all_write_error_traceback_keeps_the_exception_text(
+def test_an_influx_error_handed_to_the_logger_keeps_its_status_and_no_response(
     influx_url: str,
 ) -> None:
+    """The error's own text holds the response's headers and body; the line names the type,
+    the status and where it was raised."""
     logger = logging.getLogger("app.storage.influxdb")
 
     def log(err: InfluxDBError) -> str:
@@ -245,9 +247,15 @@ def test_catch_all_write_error_traceback_keeps_the_exception_text(
 
         return _formatted(JsonFormatter(service="kidde-collector", version="t"), call)
 
-    line = json.loads(_while_client_open(influx_url, log))
-    assert "withheld" not in line["message"], line["message"]
-    assert "missing field value" in line["exception"], line["exception"]
+    text = _while_client_open(influx_url, log)
+    line = json.loads(text)
+    for part in (line["message"], line["exception"]):
+        assert "ApiException" in part, part
+        assert "400" in part, part
+    assert "Traceback" in line["exception"], line["exception"]
+    assert "post_write_async" in line["exception"], line["exception"]
+    assert PROXY_COOKIE not in text, text
+    assert "missing field value" not in text, text
 
 
 class _Node:
