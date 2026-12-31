@@ -123,8 +123,8 @@ services:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
-      # Grafana downloads and updates its default apps at every start; the dashboards use core
-      # panels and the bundled InfluxDB data source, so it runs only what its image holds.
+      # Grafana downloads and updates its default apps at every start unless told not to. The
+      # dashboards need none: they use core panels and the bundled InfluxDB data source.
       GF_PLUGINS_PREINSTALL_DISABLED: "true"
       INFLUX_HOST: kidde_influxdb
       INFLUX_BUCKET: ${INFLUX_BUCKET}

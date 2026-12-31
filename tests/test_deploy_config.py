@@ -74,27 +74,31 @@ def test_every_stack_runs_one_exact_influxdb_and_grafana_version() -> None:
 
 def test_the_dashboards_label_co2_and_co_in_ppm() -> None:
     """Kidde reports CO2 and CO in ppm. Grafana prints a unit id it does not know as the
-    label itself."""
+    label itself, so the unit is Grafana's own id in every panel and table column."""
+    gases = {"CO₂", "CO₂ Value", "CO Level", "Peak CO", "Peak CO Level"}
+    labelled = {}
     for path in sorted((REPO / "grafana" / "shared-local").glob("*.json")):
-        text = path.read_text()
-        assert '"conppm"' not in text, path.name
-        found = 0
-        panels = json.loads(text)["panels"]
+        panels = json.loads(path.read_text())["panels"]
         while panels:
             panel = panels.pop()
             panels += panel.get("panels", [])
-            for override in panel.get("fieldConfig", {}).get("overrides", []):
-                if "CO₂" in str(override["matcher"].get("options")):
+            config = panel.get("fieldConfig", {})
+            if panel["title"] in gases:
+                labelled[path.stem, panel["title"]] = config["defaults"].get("unit")
+            for override in config.get("overrides", []):
+                column = override["matcher"].get("options")
+                if column in gases:
                     units = [
                         p["value"] for p in override["properties"] if p["id"] == "unit"
                     ]
-                    assert set(units) <= {"ppm"}, (path.name, panel["title"], units)
-                    found += len(units)
-        assert found, path.name
+                    labelled[path.stem, panel["title"], column] = "".join(units)
+    # Three panels of their own, and seven columns or series in the shared ones.
+    assert len(labelled) == 10, labelled
+    assert set(labelled.values()) == {"ppm"}, labelled
 
 
 @pytest.mark.parametrize("name", ["kidde_grafana", "kidde_dev_grafana"])
-def test_each_grafana_runs_only_the_plugins_in_its_image(name: str) -> None:
+def test_each_grafana_downloads_no_plugin_at_start(name: str) -> None:
     assert '      GF_PLUGINS_PREINSTALL_DISABLED: "true"\n' in _service(name)
 
 

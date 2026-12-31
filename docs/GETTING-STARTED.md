@@ -17,7 +17,7 @@ The demo stack runs a built-in fake Kidde cloud plus a throwaway InfluxDB and Gr
 ```bash
 make demo-up
 # Grafana:  http://localhost:3000  (admin / admin)
-make demo-down            # stop (add: make demo-clean to delete the data volumes)
+make demo-down            # stop (make demo-clean also deletes the data volumes, which make dev-up shares)
 ```
 
 Grafana is the only service published to the host — InfluxDB stays on the compose network, so it can never collide. If port 3000 is already taken on your machine, override it: `GRAFANA_PORT=13400 make demo-up`.

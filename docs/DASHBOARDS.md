@@ -56,4 +56,4 @@ InfluxDB 3.x and 1.x serve InfluxQL directly and need no mapping.
 
 Set the panel **Unit** to Celsius for the axis label.
 
-**Other tweaks.** The dashboards are plain JSON — edit in Grafana and export, or edit the files in `grafana/shared-local/` and re-provision. See the [data model](CONFIGURATION.md#data-model) for the exact tags and fields available.
+**Other tweaks.** The dashboards are plain JSON — edit in Grafana and export, or edit the files in `grafana/shared-local/` and re-provision. In the bundled stacks, use *Save as* and edit your own copy: a release that changes a bundled dashboard replaces edits saved to it. See the [data model](CONFIGURATION.md#data-model) for the exact tags and fields available.

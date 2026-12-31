@@ -3216,7 +3216,7 @@ demo-up: build-local harness-build ## Bring up the demo stack — FAKE Kidde end
 demo-down: ## Stop the demo stack (keep data volumes)
 	$(DEMO_DC) down
 
-demo-clean: ## Stop the demo stack AND delete its data volumes
+demo-clean: ## Stop the demo stack AND delete its data volumes (the dev stack's too: they share them)
 	$(DEMO_DC) down -v
 
 demo-logs: ## Follow demo stack logs

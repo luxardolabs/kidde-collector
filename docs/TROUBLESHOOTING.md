@@ -49,9 +49,11 @@ GRAFANA_PORT=13400 make demo-up
 
 ## Upgrading the bundled InfluxDB and Grafana
 
-The bundled stacks run InfluxDB 2.10 and Grafana 13. When InfluxDB 2.10 first starts on data written by InfluxDB 2.7, it migrates that data and stores your API tokens as hashes. Your token, history and dashboards keep working, but InfluxDB 2.7 can't start on the migrated data. Copy the volumes first, so you can go back.
+The bundled stacks run InfluxDB 2.10 and Grafana 13. When InfluxDB 2.10 first starts on data written by InfluxDB 2.7, it migrates that data and stores your API tokens as hashes. Your token and history keep working, but InfluxDB 2.7 can't start on the migrated data. Copy the volumes first, so you can go back.
 
-This is for a stack started with `make dev-up`. The demo holds only fake readings: `make demo-clean && make demo-up` starts it fresh. A collector that writes to your own InfluxDB is not affected.
+**If you edited one of the two bundled dashboards in Grafana,** the new version replaces your edit. Before you start, open it and use *Save as* to keep your version under another name. Dashboards you made yourself are not touched.
+
+This is for a stack started with `make dev-up`. If you have only ever run the demo, its readings are fake: `make demo-clean && make demo-up` starts it fresh. **Don't do that if you have ever run `make dev-up` here:** the two share their volumes, so it deletes your real history too. Follow the steps below instead. A collector that writes to your own InfluxDB is not affected.
 
 1. Stop the stack with the checkout you have now. The data stays in its volumes:
 
@@ -84,7 +86,7 @@ This is for a stack started with `make dev-up`. The demo holds only fake reading
    git pull && make dev-up
    ```
 
-1. Open a dashboard and check that it shows both old and new readings. Then delete the backup, and the copy InfluxDB made of its old database, because both hold your API token in plain text:
+1. Open a dashboard and check that it shows both old and new readings. Then delete the backup, and the copy InfluxDB made of its old database. The stack's volumes still hold your API token in plain text, so keep them private:
 
    ```bash
    docker volume rm kidde-backup
