@@ -1,6 +1,6 @@
 {
   "guard": "luxlint",
-  "guard_version": "0.89.0",
+  "guard_version": "0.91.0",
   "repo": "/repo",
   "source": [
     "app",
@@ -207,6 +207,6 @@
     "INERT": 7
   },
   "mypy": "separate: `luxlint --mypy` ([mypy].baseline ratchet)",
-  "commit": "ee225db0a3b6b481c22e4ec7abd33de8a9960c36",
-  "generated_at": "2026-12-25T02:07:23Z"
+  "commit": "9546276bdb3a9008520a2ae5e09d11d0a8fad9f4",
+  "generated_at": "2026-12-31T00:04:18Z"
 }
