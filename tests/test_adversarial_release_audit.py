@@ -342,11 +342,11 @@ async def test_a_saved_cookie_that_cannot_be_sent_is_replaced_by_a_login(
 @pytest.mark.parametrize(
     ("body", "headers", "says"),
     [
-        (b" " * (MAX_ANSWER_BYTES + 1), {}, "over 16777216 bytes"),
+        (b" " * (MAX_ANSWER_BYTES + 1), {}, "over 1048576 bytes"),
         (
             gzip.compress(b" " * (4 * MAX_ANSWER_BYTES)),
             {"Content-Encoding": "gzip"},
-            "over 16777216 bytes",
+            "over 1048576 bytes",
         ),
         (b"Zq9secret", {"Content-Type": "text/html"}, "text/html, not JSON"),
         (b"Zq9secret", {}, "not readable JSON"),

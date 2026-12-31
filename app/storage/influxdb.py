@@ -102,22 +102,34 @@ def _storable(value: Any) -> bool:
         return False
 
 
+def _is_offline(device: dict[str, Any]) -> bool:
+    """Whether a flag says so. Text is no flag: "false" would read as true."""
+    return any(device.get(flag) in (True, 1) for flag in config.OFFLINE_FLAGS)
+
+
 def _unreadable_fields(device: dict[str, Any]) -> set[str]:
     """The names of a record's flags, alarms and readings that hold no value to store.
 
     Left out of the points, one costs itself alone: written as it came, it would vanish, or
-    make InfluxDB refuse the device's whole line for its type.
+    make InfluxDB refuse the device's whole line for its type. Of an offline device only the
+    fields its liveness point is made of are looked at: its readings are not stored.
     """
+    names: set[str] = set(device)
+    if config.SKIP_OFFLINE_MEASUREMENTS and _is_offline(device):
+        names &= {*config.OFFLINE_FLAGS, *config.LIVENESS_FIELDS, "last_test_time"}
     unreadable = set()
-    for key, value in device.items():
+    for key in names:
+        value = device[key]
         if key in config.OFFLINE_FLAGS:
-            # Text is truthy whatever it says, so "false" would read as offline.
             readable = value is None or value in (True, False)
         elif key in config.NESTED_ITEMS and isinstance(value, dict):
             readable = (not value or "value" in value) and all(
                 _storable(value.get(part)) for part in ("value", "status")
             )
-        elif key in config.NESTED_ITEMS or key in config.READING_FIELDS:
+        elif key in config.NESTED_ITEMS:
+            # A plain number is the metric's value; a word is no reading of it.
+            readable = _storable(value) and not isinstance(value, (bool, str))
+        elif key in config.READING_FIELDS or "alarm" in key:
             readable = _storable(value)
         else:
             readable = _storable(value) or not isinstance(value, (int, float))
@@ -256,15 +268,20 @@ class InfluxDBStorage:
                 if unreadable:
                     skipped += 1
                     logger.error(
-                        "Device %s: %s not stored, Kidde sent no usable value; its other "
-                        "fields are",
+                        "Device %s: %s not stored, Kidde sent no usable value",
                         device_id,
                         ", ".join(sorted(name[:60] for name in unreadable)),
                     )
             # swallowed-exceptions: one malformed record (an API change, a new device type
             # without a serial) is logged and skipped so the other detectors are still
             # written; the False return keeps the heartbeat from vouching for the cycle. (added 2026-10-22)
-            except (ArithmeticError, KeyError, TypeError, ValueError) as e:
+            except (
+                ArithmeticError,
+                KeyError,
+                RecursionError,
+                TypeError,
+                ValueError,
+            ) as e:
                 skipped += 1
                 logger.exception(
                     "Device %s not written: malformed record (%s: %s)",
@@ -414,7 +431,7 @@ class InfluxDBStorage:
         # its nested metric points reliably land on the same row (don't rely on the
         # server assigning a single write-time).
         now = datetime.now(UTC)
-        online = not any(bool(device.get(flag)) for flag in config.OFFLINE_FLAGS)
+        online = not _is_offline(device)
         main_point = _tagged().time(now)
         if online_known or not online:
             main_point = main_point.field("online", online)
@@ -437,12 +454,16 @@ class InfluxDBStorage:
 
         for key, value in device.items():
             # `time` is InfluxDB's name for the point's own time: a field cannot carry it.
-            if key != "time" and isinstance(value, (int, float, bool, str)):
+            if key == "time" or key in config.NESTED_ITEMS:
+                continue
+            if isinstance(value, (int, float, bool, str)):
                 main_point = main_point.field(key, _num(value))
 
         points = [main_point]
         for item in config.NESTED_ITEMS:
             nested = device.get(item)
+            if isinstance(nested, (int, float)):
+                nested = {"value": nested}
             if isinstance(nested, dict) and "value" in nested:
                 points.append(
                     _tagged()

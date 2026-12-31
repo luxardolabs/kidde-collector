@@ -133,11 +133,11 @@ To recover, write the field to a new measurement (`KIDDE_COLLECTOR_MEASUREMENT_D
 
 ## "Device … not stored, Kidde sent no usable value"
 
-Kidde sent a flag, alarm or reading of that detector in a form that cannot be stored: a list where a number belongs, text in place of yes or no, a number that is not finite. The line names the fields. Everything else about the detector is stored, its other alarms included, and the container reports unhealthy until the field is usable again. If it goes on, Kidde may have changed its service: [open an issue](https://github.com/luxardolabs/kidde-collector/issues) with the line.
+Kidde sent a flag, alarm or reading of that detector in a form that cannot be stored: a list where a number belongs, text in place of yes or no, a number that is not finite. The line names the fields. The bad field costs only itself, never the detector's other fields, and the container reports unhealthy until it is usable again. If it goes on, Kidde may have changed its service: [open an issue](https://github.com/luxardolabs/kidde-collector/issues) with the line.
 
-## "the answer is …"
+## "the answer is …" / "the answer was cut off"
 
-`the answer is text/html, not JSON`, `the answer is not readable JSON`, `the answer is not valid HTTP` and `the answer is over 16777216 bytes` mean that whatever answered at the Kidde address did not send Kidde's records: an outage page, a proxy, or a broken reply. The log never repeats the answer itself. The collector tries again on the next cycle.
+`the answer is text/html, not JSON`, `the answer is not readable JSON`, `the answer is not valid HTTP`, `the answer was cut off in its headers` and `the answer is over 1048576 bytes` mean that whatever answered at the Kidde address did not send Kidde's records: an outage page, a proxy, or a broken reply. The log never repeats the answer itself. The collector tries again on the next cycle.
 
 ## "Device … not written: malformed record"
 

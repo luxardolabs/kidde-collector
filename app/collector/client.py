@@ -19,9 +19,9 @@ from app.collector.endpoints import KiddeAPIEndpoints
 
 logger = logging.getLogger(__name__)
 
-# The largest answer read, decompressed: a home's records are a few kilobytes, and a small
-# compressed answer can unpack to more than the host has.
-MAX_ANSWER_BYTES = 16 * 1024 * 1024
+# The largest answer read, decompressed: a home's records are a few kilobytes, a small compressed
+# answer can unpack to more than the host has, and parsed JSON takes many times its text.
+MAX_ANSWER_BYTES = 1024 * 1024
 
 
 class KiddeAnswerError(ValueError):
@@ -35,8 +35,9 @@ async def _exchange(
     """Send one request, following no redirect.
 
     aiohttp's error for an answer that is not valid HTTP quotes the bytes it could not parse,
-    and in a login's answer those can be the session cookie. It is replaced by one that names
-    the fault alone, raised outside the handler so that no traceback carries the original.
+    and its error for one cut off in the headers holds the headers so far: in a login's answer,
+    the session cookie. Each is replaced by one that names the fault alone, raised outside the
+    handler so that no traceback carries the original.
     """
     try:
         async with session.request(
@@ -45,16 +46,22 @@ async def _exchange(
             yield response
             return
     except aiohttp.ClientError as e:
-        if not isinstance(e.__cause__, HttpProcessingError):
+        if isinstance(e.__cause__, HttpProcessingError):
+            fault = f"is not valid HTTP ({type(e.__cause__).__name__})"
+        elif isinstance(e, aiohttp.ServerDisconnectedError) and not isinstance(
+            e.message, str
+        ):
+            fault = "was cut off in its headers"
+        else:
             raise
-        fault = type(e.__cause__).__name__
-    raise KiddeAnswerError(f"the answer is not valid HTTP ({fault})")
+    raise KiddeAnswerError(f"the answer {fault}")
 
 
 async def _read_json(response: aiohttp.ClientResponse) -> Any:
     """The answer's JSON, or None for an empty body. Raises KiddeAnswerError for any other."""
-    media_type = response.headers.get("Content-Type", "").partition(";")[0].strip()
-    if media_type.lower() != "application/json" and not media_type.endswith("+json"):
+    content_type = response.headers.get("Content-Type", "").lower()
+    media_type = content_type.partition(";")[0].strip()
+    if media_type != "application/json" and not media_type.endswith("+json"):
         raise KiddeAnswerError(
             f"the answer is {media_type[:80] or 'untyped'}, not JSON"
         )
@@ -78,7 +85,7 @@ def sendable_cookies(cookies: dict[str, str]) -> dict[str, str]:
     sendable = {}
     for name, value in cookies.items():
         # swallowed-exceptions: the caller compares the result with what it passed and acts
-        # on a cookie that was left out. (added 2026-12-31)
+        # on a cookie that was left out. (added 2026-12-30)
         with contextlib.suppress(CookieError):
             SimpleCookie()[name] = value
             sendable[name] = value

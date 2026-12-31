@@ -220,23 +220,27 @@ MEASUREMENT_DEVICE = os.getenv(
 # The per-device nested metrics written as {name}_value / {name}_status points.
 NESTED_ITEMS = ["iaq_temperature", "humidity", "hpa", "tvoc", "iaq", "co2"]
 
-# The readings and alarms Kidde sends as one plain value. One that arrives as anything else
-# cannot be stored, and the cycle says so: a device's other structures (its list of
-# capabilities, say) are no readings and are left out in silence.
+# The readings and states Kidde sends as one plain value; so is any field named an alarm. One
+# that arrives as anything else cannot be stored, and the cycle says so. A device's other
+# structures (its list of capabilities, say) are no readings and are left out in silence.
 READING_FIELDS = frozenset(
     {
         "ap_rssi",
+        "batt_volt",
         "battery_level",
         "battery_state",
-        "co_alarm",
         "co_level",
-        "end_of_life_alarm",
         "end_of_life_status",
-        "low_battery_alarm",
+        "last_seen",
+        "last_test_time",
+        "life",
         "overall_iaq_status",
         "peak_co_level",
-        "smoke_alarm",
+        "smoke_comp",
+        "smoke_hushed",
         "smoke_level",
+        "temperature",
+        "temperature_f",
         "too_much_smoke",
     }
 )
